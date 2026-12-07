@@ -45,7 +45,7 @@ export function WelcomePackage() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
                 <div className="absolute inset-x-6 bottom-6">
-                  <p className="text-[11px] uppercase tracking-[0.2em] text-lime">Total package</p>
+                  <p className="text-[11px] tracking-normal text-lime">Total package</p>
                   <p className="mt-1.5 text-[28px] font-medium leading-tight text-white">$3,950 + 200 FS</p>
                 </div>
               </div>
@@ -71,7 +71,7 @@ export function WelcomePackage() {
               {stats.map((s, i) => (
                 <div key={s.label} className={`flex flex-col-reverse ${i > 0 ? "sm:border-l sm:border-white/15" : ""}`}>
                   <dt className="mt-2 text-sm text-white/80 sm:text-base">{s.label}</dt>
-                  <dd className="text-[44px] font-medium leading-none tracking-[-0.03em] text-white sm:text-5xl lg:text-6xl">
+                  <dd className="text-[28px] font-normal leading-tight tracking-[-0.02em] text-white sm:text-[32px] lg:text-[36px]">
                     <CountUp to={s.value} />
                     <span className="text-lime">{s.suffix}</span>
                   </dd>

@@ -99,7 +99,7 @@ function jsonLd(post: Post) {
       articleSection: post.category,
       keywords: [post.seo?.focusKeyword, ...(post.seo?.secondaryKeywords ?? []), ...(post.tags ?? [])].filter(Boolean).join(", ") || undefined,
       mainEntityOfPage: abs(canonicalOf(post)),
-      publisher: { "@type": "Organization", name: "Secure 97", logo: { "@type": "ImageObject", url: `${SITE_URL}/brand/secure97-logo.svg` } },
+      publisher: { "@type": "Organization", name: "Secure 97", logo: { "@type": "ImageObject", url: `${SITE_URL}/brand/secure97-logo.webp` } },
     },
   ];
   if (post.seo?.breadcrumbs !== false)
@@ -168,7 +168,7 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
             <span>· {post.readMinutes} min read</span>
             <span>· By {post.author || DEFAULT_AUTHOR}</span>
           </p>
-          <h1 className="mt-5 text-[clamp(30px,4.5vw,48px)] font-medium leading-[1.1] tracking-[-0.03em] text-white">{post.title}</h1>
+          <h1 className="mt-5 text-[clamp(28px,4vw,40px)] font-normal leading-[1.25] tracking-[-0.03em] text-white">{post.title}</h1>
           <p className="mt-5 text-lg text-muted">{post.excerpt}</p>
         </header>
 
@@ -194,7 +194,7 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
               {e.summary && <p className="text-text/90">{renderInline(e.summary)}</p>}
               {!!e.takeaways?.length && (
                 <>
-                  <p className={`${e.summary ? "mt-5" : ""} text-sm font-medium uppercase tracking-[0.14em] text-lime`}>Key takeaways</p>
+                  <p className={`${e.summary ? "mt-5" : ""} text-sm font-medium tracking-normal text-lime`}>Key takeaways</p>
                   <ul className="mt-3 space-y-2">
                     {e.takeaways.map((t, i) => (
                       <li key={i} className="flex gap-3">
@@ -258,7 +258,7 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
 
           <div className="mt-14 flex flex-col items-start gap-5 rounded-3xl border border-line bg-gradient-to-r from-[#1b2a17] to-[#101510] p-7 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm uppercase tracking-[0.18em] text-lime">Welcome bonus</p>
+              <p className="text-sm tracking-normal text-lime">Welcome bonus</p>
               <p className="mt-1 text-lg text-white">Up to $3,950 across 5 deposits + 200 free spins</p>
             </div>
             <PillButton href={links.site(`blog-${post.slug}`)} className="shrink-0">

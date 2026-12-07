@@ -53,7 +53,7 @@ export function LiveSite() {
                 href={links.site("live-site")}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group inline-flex h-16 items-center gap-3 rounded-full bg-pink px-9 font-display text-base font-medium uppercase tracking-wide text-ink shadow-[0_18px_50px_-8px_rgba(144,247,62,0.8)] ring-8 ring-ink transition hover:-translate-y-0.5 hover:bg-[#a6ff5c]"
+                className="group inline-flex h-16 items-center gap-3 rounded-full bg-pink px-9 font-display text-base font-medium text-ink shadow-[0_18px_50px_-8px_rgba(144,247,62,0.8)] ring-8 ring-ink transition hover:-translate-y-0.5 hover:bg-[#a6ff5c]"
               >
                 Open the live site
                 <ArrowUpRight className="h-5 w-5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />

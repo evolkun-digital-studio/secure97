@@ -42,11 +42,11 @@ export function SectionTitle({
   return (
     <div className={className}>
       {eyebrow && (
-        <p className={`font-display text-xs font-medium uppercase tracking-[0.2em] text-lime ${eyebrowClassName}`}>
+        <p className={`font-display text-xs font-medium tracking-normal text-lime ${eyebrowClassName}`}>
           {eyebrow}
         </p>
       )}
-      <h2 className="text-chrome mt-3 font-display text-3xl font-medium leading-[1.1] tracking-[-0.02em] sm:text-4xl lg:text-[44px]">
+      <h2 className="mt-3 text-2xl font-normal leading-[1.25] tracking-[-0.02em] text-white sm:text-[28px] lg:text-[32px]">
         {children}
       </h2>
     </div>
@@ -83,11 +83,11 @@ export function CountUp({ to, duration = 1.6 }: { to: number; duration?: number 
 export function SectionHeading({ eyebrow, title, id, sub }: { eyebrow?: string; title: ReactNode; id?: string; sub?: string }) {
   return (
     <Reveal className="mx-auto max-w-2xl text-center">
-      {eyebrow && <p className="text-xs font-medium uppercase tracking-[0.22em] text-lime">{eyebrow}</p>}
-      <h2 id={id} className="mt-3 text-[clamp(28px,4vw,44px)] font-medium leading-[1.1] tracking-[-0.025em] text-white">
+      {eyebrow && <p className="text-xs font-medium tracking-normal text-lime">{eyebrow}</p>}
+      <h2 id={id} className="mt-3 text-[clamp(24px,3vw,32px)] font-normal leading-[1.25] tracking-[-0.025em] text-white">
         {title}
       </h2>
-      {sub && <p className="mt-4 text-[15px] leading-relaxed text-muted sm:text-base">{sub}</p>}
+      {sub && <p className="mt-4 text-sm leading-7 text-muted">{sub}</p>}
     </Reveal>
   );
 }
@@ -108,7 +108,7 @@ export function PillButton({
     <a
       href={href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className={`inline-flex h-[52px] min-w-[200px] items-center justify-center rounded-full bg-lime px-8 text-sm font-medium uppercase tracking-[0.08em] text-ink shadow-[0_14px_40px_-14px_rgba(144,247,62,0.8)] transition hover:-translate-y-0.5 hover:bg-[#a6ff5c] ${className}`}
+      className={`inline-flex h-[52px] min-w-[200px] items-center justify-center rounded-full bg-lime px-8 text-sm font-medium tracking-normal text-ink shadow-[0_14px_40px_-14px_rgba(144,247,62,0.8)] transition hover:-translate-y-0.5 hover:bg-[#a6ff5c] ${className}`}
     >
       {children}
     </a>
@@ -147,7 +147,7 @@ const tagStyles: Record<string, string> = {
 export function GameTag({ tag }: { tag: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-display text-[10px] font-medium tracking-wider ${tagStyles[tag]}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-display text-[10px] font-medium ${tagStyles[tag]}`}
     >
       {tag === "LIVE" && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />}
       {tag}

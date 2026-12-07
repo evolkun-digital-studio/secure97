@@ -15,7 +15,7 @@ export function renderInline(text: string): ReactNode {
   let k = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    if (m[1]) out.push(<strong key={k++} className="font-semibold text-white">{m[1]}</strong>);
+    if (m[1]) out.push(<strong key={k++} className="font-medium text-white">{m[1]}</strong>);
     else if (m[2]) out.push(<em key={k++}>{m[2]}</em>);
     else if (SAFE_HREF.test(m[4])) {
       const external = /^https?:/.test(m[4]) && !isInternalLink(m[4]);

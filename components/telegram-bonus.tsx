@@ -26,17 +26,17 @@ export function TelegramBonus() {
 
             <div className="grid items-center gap-12 text-center lg:grid-cols-[1.15fr_1fr] lg:text-left">
               <div>
-                <p className="inline-flex items-center gap-2 rounded-full border border-[#2aabee]/30 bg-[#2aabee]/10 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.2em] text-[#7fd0f7]">
+                <p className="inline-flex items-center gap-2 rounded-full border border-[#2aabee]/30 bg-[#2aabee]/10 px-4 py-2 text-[11px] font-medium tracking-normal text-[#7fd0f7]">
                   <TelegramIcon className="h-3.5 w-3.5" />
                   Official Telegram channel
                 </p>
                 <h2
                   id="bonus-title"
-                  className="mt-6 font-display text-[clamp(34px,5vw,52px)] font-medium leading-[1.05] tracking-[-0.03em]"
+                  className="mt-6 font-display text-[clamp(26px,3vw,34px)] font-normal leading-[1.25] tracking-[-0.03em]"
                 >
                   <span className="text-white">Join Telegram.</span>
                   <br />
-                  <span className="bg-gradient-to-r from-[#7fd0f7] to-[#2aabee] bg-clip-text text-transparent">Get more bonus.</span>
+                  <span className="text-[#7fd0f7]">Get more bonus.</span>
                 </h2>
                 <ul className="mt-8 flex flex-wrap justify-center gap-2 lg:justify-start">
                   {perks.map(({ icon: Icon, label, color }) => (
@@ -54,7 +54,7 @@ export function TelegramBonus() {
                     href={links.telegram}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-sheen inline-flex h-14 items-center gap-3 rounded-full bg-[#229ed9] px-8 text-sm font-medium uppercase tracking-[0.08em] text-white shadow-[0_14px_40px_-8px_rgba(34,158,217,0.8)] transition hover:-translate-y-0.5 hover:bg-[#39b8ef]"
+                    className="btn-sheen inline-flex h-14 items-center gap-3 rounded-full bg-[#229ed9] px-8 text-sm font-medium tracking-normal text-white shadow-[0_14px_40px_-8px_rgba(34,158,217,0.8)] transition hover:-translate-y-0.5 hover:bg-[#39b8ef]"
                   >
                     <TelegramIcon className="h-5 w-5" />
                     Join now
@@ -89,13 +89,13 @@ export function TelegramBonus() {
                         <li key={p.title} className="rounded-2xl border border-white/10 bg-white/[0.09] p-3">
                           <div className="flex items-center gap-2">
                             <span className="h-2 w-2 rounded-full bg-[#5bc7f2]" />
-                            <span className="text-[10px] font-medium uppercase tracking-wider text-[#b8e8ff]">{p.meta}</span>
+                            <span className="text-[10px] font-medium text-[#b8e8ff]">{p.meta}</span>
                           </div>
-                          <p className="mt-1.5 text-sm font-semibold leading-snug text-white">{p.title}</p>
+                          <p className="mt-1.5 text-sm font-medium leading-snug text-white">{p.title}</p>
                         </li>
                       ))}
                     </ul>
-                    <div className="m-4 mt-1 rounded-2xl bg-[#229ed9] py-3 text-center font-display text-sm font-medium uppercase text-white">
+                    <div className="m-4 mt-1 rounded-2xl bg-[#229ed9] py-3 text-center font-display text-sm font-medium text-white">
                       Join channel
                     </div>
                   </div>

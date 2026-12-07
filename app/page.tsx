@@ -20,7 +20,7 @@ const jsonLd = {
       "@id": `${SITE_URL}/#org`,
       name: "Secure 97",
       url: SITE_URL,
-      logo: `${SITE_URL}/brand/secure97-logo.svg`,
+      logo: `${SITE_URL}/brand/secure97-logo.webp`,
       sameAs: [links.telegram, links.instagram, links.whatsapp],
     },
     {

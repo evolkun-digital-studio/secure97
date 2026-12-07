@@ -41,7 +41,7 @@ export type ArticleInput = Omit<Post, "readMinutes" | "createdAt" | "updatedAt" 
 };
 export type SaveResult = {
   error?: string;
-  field?: "title" | "slug" | "cover" | "schedule";
+  field?: "title" | "slug" | "cover" | "schedule" | "content";
   id?: string;
   slug?: string;
   status?: PostStatus;
@@ -120,7 +120,14 @@ export async function saveArticle(input: ArticleInput, intent: Intent = "save", 
 
   const content = sanitizeArticleHtml(typeof input.content === "string" ? input.content : "");
   const text = htmlToText(content);
-  if (goingLive && text.length < 20) return { error: "Write some content before publishing." };
+  if (goingLive && text.length < 20) {
+    return {
+      error: text.length === 0
+        ? "The article body is empty. Write at least 20 characters in the content editor before publishing."
+        : `The article body needs at least 20 characters before publishing (currently ${text.length}).`,
+      field: "content",
+    };
+  }
 
   const s = input.seo ?? {};
   const canonical = str(s.canonical, 1000);

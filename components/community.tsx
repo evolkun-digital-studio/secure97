@@ -53,7 +53,7 @@ export function Community() {
                     <Icon className="h-8 w-8" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-display text-xl font-semibold">{name}</span>
+                    <span className="block font-display text-xl font-medium">{name}</span>
                     <span className="block text-sm text-muted">{caption}</span>
                   </span>
                   <ArrowUpRight className="h-5 w-5 text-subtle transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-text" />

@@ -160,7 +160,7 @@ export function BonusWheel() {
         <motion.div className="absolute inset-0 will-change-transform" style={{ rotate }}>
           <WheelFace />
         </motion.div>
-        <span className="absolute left-1/2 top-1/2 flex h-[18%] w-[18%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[8px] font-semibold uppercase tracking-[0.06em] sm:text-[11px] lg:text-[13px] text-ink transition group-hover:scale-110">
+        <span className="absolute left-1/2 top-1/2 flex h-[18%] w-[18%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[8px] font-medium tracking-normal sm:text-[11px] lg:text-[13px] text-ink transition group-hover:scale-110">
           {spinning ? "" : "Spin"}
         </span>
       </button>

@@ -71,7 +71,7 @@ export function Games() {
                   role="tab"
                   aria-selected={tab === t}
                   onClick={() => setTab(t)}
-                  className={`relative h-11 rounded-full px-6 font-display text-sm font-medium uppercase tracking-wide transition ${
+                  className={`relative h-11 rounded-full px-6 font-display text-sm font-medium transition ${
                     tab === t ? "text-ink" : "text-muted hover:text-text"
                   }`}
                 >
@@ -128,7 +128,7 @@ export function Games() {
                         <p className="truncate font-display text-sm font-medium">{g.name}</p>
                         <p className="text-xs text-subtle">{g.provider}</p>
                       </div>
-                      <span className="flex shrink-0 items-center gap-1 rounded-full bg-lime/10 px-2 py-1 text-[11px] font-semibold text-lime">
+                      <span className="flex shrink-0 items-center gap-1 rounded-full bg-lime/10 px-2 py-1 text-[11px] font-medium text-lime">
                         <Users className="h-3 w-3" />
                         {g.players}
                       </span>
@@ -165,7 +165,7 @@ export function Games() {
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-ink/95 via-ink/10 to-transparent" />
                     <div className="absolute inset-x-5 bottom-4 flex items-center justify-between">
-                      <span className="font-display text-xl font-semibold">{s.name}</span>
+                      <span className="font-display text-xl font-medium">{s.name}</span>
                       <span className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan text-ink">
                         <ArrowUpRight className="h-4 w-4" />
                       </span>

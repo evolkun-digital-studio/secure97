@@ -22,8 +22,8 @@ export default async function BlogPage() {
         <section className="relative isolate overflow-hidden">
           <JungleBackdrop />
           <div className="mx-auto max-w-7xl px-5 pb-12 pt-16 sm:px-8 sm:pt-24">
-            <p className="text-sm font-medium uppercase tracking-[0.18em] text-lime">Secure 97 blog</p>
-            <h1 className="mt-4 max-w-3xl text-[clamp(34px,5vw,60px)] font-medium leading-[1.05] tracking-[-0.03em] text-white">
+            <p className="text-sm font-medium tracking-normal text-lime">Secure 97 blog</p>
+            <h1 className="mt-4 max-w-3xl text-[clamp(28px,4vw,40px)] font-normal leading-[1.25] tracking-[-0.03em] text-white">
               Guides, tips &amp; news from the tables
             </h1>
             <p className="mt-5 max-w-xl text-base text-muted">

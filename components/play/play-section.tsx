@@ -67,7 +67,7 @@ export function PlaySection() {
                     aria-selected={game === g.id}
                     aria-controls="play-panel"
                     onClick={() => setGame(g.id)}
-                    className={`relative h-11 rounded-full px-5 font-display text-sm font-medium uppercase tracking-wide transition sm:px-6 ${
+                    className={`relative h-11 rounded-full px-5 font-display text-sm font-medium transition sm:px-6 ${
                       game === g.id ? "text-ink" : "text-muted hover:text-text"
                     }`}
                   >
@@ -112,7 +112,7 @@ export function PlaySection() {
                 href={links.telegram}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-8 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#f1c66b] hover:underline"
+                className="mt-8 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[#f1c66b] hover:underline"
               >
                 <TelegramIcon className="h-4 w-4" />
                 Nice run! Claim your real joining bonus on Telegram →

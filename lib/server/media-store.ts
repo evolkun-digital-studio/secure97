@@ -2,14 +2,17 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { GridFSBucket } from "mongodb";
 import { getDb } from "@/lib/server/mongo";
+import { r2Delete, r2Enabled, r2Put, r2Url } from "@/lib/server/r2";
 
 // Uploaded files live in MongoDB GridFS (bucket "media"); metadata in media_assets.
 // Served at /uploads/<filename> by app/uploads/[file]/route.ts.
+// When R2 is configured, new uploads go to Cloudflare R2 under uploads/<filename> instead.
 
 export type MediaAsset = {
   id: string;
   filename: string; // e.g. mf3k2a-1a2b3c4d.jpg
-  url: string; // /uploads/<filename>
+  url: string; // /uploads/<filename> or R2 public URL
+  storage?: "gridfs" | "r2";
   originalName: string;
   mime: string;
   size: number;
@@ -69,14 +72,24 @@ export async function saveUpload(file: File): Promise<MediaAsset | { error: stri
   if (!type || !type.magic(buf)) return { error: `${file.name}: only JPEG, PNG, WebP or GIF images.` };
   const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
   const filename = `${id}.${type.ext}`;
-  const b = await bucket();
-  await new Promise<void>((resolve, reject) => {
-    b.openUploadStream(filename, { metadata: { mime: file.type } }).on("error", reject).on("finish", () => resolve()).end(buf);
-  });
+  if (r2Enabled) {
+    try {
+      await r2Put(`uploads/${filename}`, buf, file.type);
+    } catch (e) {
+      console.error("R2 upload failed", e);
+      return { error: `${file.name}: upload to storage failed.` };
+    }
+  } else {
+    const b = await bucket();
+    await new Promise<void>((resolve, reject) => {
+      b.openUploadStream(filename, { metadata: { mime: file.type } }).on("error", reject).on("finish", () => resolve()).end(buf);
+    });
+  }
   const asset: MediaAsset = {
     id,
     filename,
-    url: `/uploads/${filename}`,
+    url: r2Enabled ? r2Url(`uploads/${filename}`) : `/uploads/${filename}`,
+    storage: r2Enabled ? "r2" : "gridfs",
     originalName: file.name.slice(0, 200),
     mime: file.type,
     size: file.size,
@@ -101,6 +114,7 @@ export async function updateMedia(id: string, meta: Pick<MediaAsset, "alt" | "ti
 export async function deleteMedia(id: string) {
   const a = await (await assets()).findOneAndDelete({ id });
   if (!a) return;
+  if (a.storage === "r2") return r2Delete(`uploads/${a.filename}`).catch((e) => console.error("R2 delete failed", e));
   const b = await bucket();
   for await (const f of b.find({ filename: a.filename })) await b.delete(f._id);
 }

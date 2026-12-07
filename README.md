@@ -17,7 +17,7 @@ Set `NEXT_PUBLIC_SITE_URL` to the production website origin before building. It 
 
 Update the Telegram, Instagram and WhatsApp links in `lib/content.ts`. Configure `MONGODB_URI`, `MONGODB_DB`, `ADMIN_SECRET` and `ADMIN_PASSWORD` for the admin dashboard. The default database name is `securr97`; set `MONGODB_DB` explicitly to use an existing database.
 
-The supplied logo is in `public/brand/secure97-logo.png`. The SVG wrapper displays the artwork without its surrounding blank space. The matching brand icon is in `app/icon.png`.
+The supplied transparent logo is in `public/brand/secure97-logo.webp`. The matching brand icon is in `app/icon.png`.
 
 The existing game artwork and lobby screenshot remain in `public`. Replace the lobby screenshot before publishing if it shows the previous brand. Analytics is configured in `app/layout.tsx`.
 

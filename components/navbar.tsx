@@ -38,12 +38,12 @@ export function Navbar() {
       <nav className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
         <Link href="/" aria-label="Secure 97 home" className="shrink-0">
           <Image
-            src="/brand/secure97-logo.svg"
+            src="/brand/secure97-logo.webp"
             alt="Secure 97"
-            width={1750}
-            height={570}
+            width={2170}
+            height={708}
             priority
-            className="h-12 w-auto sm:h-14"
+            className="h-auto w-[140px] sm:w-[164px]"
           />
         </Link>
 
@@ -74,7 +74,7 @@ export function Navbar() {
             href={links.site("nav")}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn-sheen inline-flex h-10 items-center whitespace-nowrap rounded-full bg-lime px-4 text-xs font-medium uppercase tracking-[0.08em] text-ink shadow-[0_8px_30px_-8px_rgba(144,247,62,0.7)] transition hover:-translate-y-0.5 hover:bg-[#a6ff5c] sm:h-11 sm:px-5 sm:text-sm"
+            className="btn-sheen inline-flex h-10 items-center whitespace-nowrap rounded-full bg-lime px-4 text-xs font-medium tracking-normal text-ink shadow-[0_8px_30px_-8px_rgba(144,247,62,0.7)] transition hover:-translate-y-0.5 hover:bg-[#a6ff5c] sm:h-11 sm:px-5 sm:text-sm"
           >
             Get bonus
           </a>

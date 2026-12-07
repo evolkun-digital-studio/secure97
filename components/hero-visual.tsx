@@ -166,7 +166,7 @@ function GameCard({ card, index, px, py }: { card: (typeof cards)[number]; index
               <GameTag tag={card.tag} />
             </div>
             <div className="absolute inset-x-0 bottom-0 border-t border-white/10 bg-ink/90 px-2.5 py-2 backdrop-blur-sm">
-              <p className="truncate font-display text-[12px] font-semibold leading-tight text-text">{card.name}</p>
+              <p className="truncate font-display text-[12px] font-medium leading-tight text-text">{card.name}</p>
               <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
                 <span className="h-1 w-1 rounded-full bg-lime" />
                 {card.players} playing

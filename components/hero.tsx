@@ -47,12 +47,12 @@ export function Hero() {
         <div className="order-2 text-center lg:order-1 lg:text-left">
           <h1
             id="hero-title"
-            className="text-[28px] font-normal leading-[1.15] tracking-[-0.025em] text-white sm:text-[36px] lg:text-[42px] xl:text-[46px]"
+            className="text-[28px] font-normal leading-[1.25] tracking-[-0.025em] text-white sm:text-[32px] lg:text-[36px] xl:text-[40px]"
           >
             {welcomeBonus.headline.map((line, i) => (
               <span key={line} className="block overflow-hidden pb-[0.06em] sm:whitespace-nowrap">
                 <motion.span
-                  className={`block ${i === 0 ? "text-white" : i === 1 ? "text-white/95" : "bg-gradient-to-r from-[#ffe7a1] to-[#e8b93a] bg-clip-text text-transparent"}`}
+                  className="block text-white"
                   initial={reduce ? false : { y: "105%" }}
                   animate={{ y: 0 }}
                   transition={{ duration: 0.9, delay: 0.15 + i * 0.12, ease: EASE }}
@@ -125,10 +125,10 @@ export function Hero() {
             >
               {/* wood grain */}
               <span aria-hidden className="absolute inset-0 opacity-[0.12] [background-image:repeating-linear-gradient(176deg,transparent_0px,transparent_7px,rgba(255,200,120,0.5)_8px,transparent_9px)]" />
-              <span className="relative text-[44px] font-medium leading-none text-transparent [-webkit-text-stroke:0] bg-gradient-to-b from-[#ffe7a1] to-[#c98f22] bg-clip-text tabular-nums sm:text-5xl">
+              <span className="relative text-[28px] font-normal leading-none text-transparent [-webkit-text-stroke:0] bg-gradient-to-b from-[#ffe7a1] to-[#c98f22] bg-clip-text tabular-nums sm:text-[32px]">
                 {s.n}
               </span>
-              <span className="relative text-[15px] uppercase leading-snug tracking-[0.04em] text-[#f6ead2]">{s.label}</span>
+              <span className="relative text-[15px] leading-snug tracking-normal text-[#f6ead2]">{s.label}</span>
             </motion.li>
             {i < bonusSteps.length - 1 && (
               <motion.li

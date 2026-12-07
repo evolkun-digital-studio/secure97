@@ -35,13 +35,13 @@ export const metadata: Metadata = {
     siteName: "Secure 97",
     title: "Secure 97 — Live Casino & Sports Betting",
     description: "Live tables, sports and a joining bonus for our Telegram community.",
-    images: [{ url: "/brand/secure97-logo.png", width: 2000, height: 2000, alt: "Secure 97" }],
+    images: [{ url: "/brand/secure97-logo.webp", width: 2170, height: 708, alt: "Secure 97" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Secure 97 — Live Casino & Sports Betting",
     description: "Live tables, sports and a joining bonus for our Telegram community.",
-    images: ["/brand/secure97-logo.png"],
+    images: ["/brand/secure97-logo.webp"],
   },
   robots: { index: true, follow: true },
   icons: { icon: "/icon.png" },
@@ -56,7 +56,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
+      {/* Browser extensions can add attributes to body before React hydrates. */}
+      <body suppressHydrationWarning>
         <Script id="gtm" strategy="afterInteractive">
           {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-579TBVLC');`}
         </Script>

@@ -149,11 +149,11 @@ export function HeroCarousel() {
                   </div>
                   <div className="flex h-14 items-center justify-between gap-2 border-t border-white/10 bg-gradient-to-b from-panel-2 to-panel px-3 text-left">
                     <div className="min-w-0">
-                      <p className="truncate font-display text-[13px] font-semibold leading-tight">{s.name}</p>
+                      <p className="truncate font-display text-[13px] font-medium leading-tight">{s.name}</p>
                       <p className="truncate text-[11px] text-subtle">{s.sub}</p>
                     </div>
                     {s.players !== undefined && (
-                      <span className="flex shrink-0 items-center gap-1 rounded-full bg-lime/10 px-2 py-1 text-[11px] font-semibold text-lime">
+                      <span className="flex shrink-0 items-center gap-1 rounded-full bg-lime/10 px-2 py-1 text-[11px] font-medium text-lime">
                         <Users className="h-3 w-3" />
                         {s.players}
                       </span>
@@ -181,7 +181,7 @@ export function HeroCarousel() {
           href={current.href}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-11 min-w-[200px] items-center justify-center gap-2 rounded-full border border-pink/40 bg-pink/10 px-5 font-display text-xs font-medium uppercase tracking-wide text-pink-soft transition hover:bg-pink/20"
+          className="inline-flex h-11 min-w-[200px] items-center justify-center gap-2 rounded-full border border-pink/40 bg-pink/10 px-5 font-display text-xs font-medium text-pink-soft transition hover:bg-pink/20"
           aria-live="polite"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
@@ -216,7 +216,7 @@ export function FeaturedGames() {
     <section aria-labelledby="featured-title" className="relative overflow-x-clip py-16 sm:py-20">
       <p
         id="featured-title"
-        className="text-center font-display text-[11px] font-medium uppercase tracking-[0.3em] text-muted"
+        className="text-center font-display text-[11px] font-medium tracking-normal text-muted"
       >
         Featured games
       </p>

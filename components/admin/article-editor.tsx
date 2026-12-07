@@ -364,10 +364,17 @@ export function ArticleEditor({
     startTransition(async () => {
       setTriedSave(true);
       setMsg({});
+      // Read the live document so a save never depends on debounced analysis
+      // or an editor update callback having reached the parent yet.
+      const content = editor?.getHTML() ?? htmlRef.current;
+      htmlRef.current = content;
+      clearTimeout(htmlTimer.current);
+      setHtml(content);
       const publishAt = intent === "schedule" && schedule ? new Date(schedule).toISOString() : d.publishAt;
-      const res = await saveArticle({ ...d, publishAt, content: htmlRef.current, id }, intent, note);
+      const res = await saveArticle({ ...d, publishAt, content, id }, intent, note);
       if (res.error) {
         setMsg({ error: res.error, field: res.field });
+        if (res.field === "content") editor?.commands.focus("end");
         if (res.field === "schedule") {
           setPanel(true);
           setTab("document");
@@ -728,6 +735,11 @@ export function ArticleEditor({
               </div>
 
               <div className="mt-12">
+                {msg.field === "content" && (
+                  <p role="alert" className="mb-4 rounded-xl border border-[#fecdca] bg-[#fff1f0] p-3 text-sm text-[#b42318]">
+                    {msg.error}
+                  </p>
+                )}
                 <RichEditor initialHtml={initialHtml} onChange={onHtml} onReady={setEditor} editable={!readOnly} />
               </div>
             </div>

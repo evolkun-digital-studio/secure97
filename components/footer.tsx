@@ -21,7 +21,7 @@ export async function Footer() {
 
       <div className="relative mx-auto grid max-w-7xl gap-12 px-5 py-14 sm:px-8 sm:py-16 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.2fr_1fr] lg:px-10">
         <div className="max-w-sm">
-          <Image src="/brand/secure97-logo.svg" alt="Secure 97" width={1750} height={570} className="h-14 w-auto" />
+          <Image src="/brand/secure97-logo.webp" alt="Secure 97" width={2170} height={708} className="h-auto w-[164px]" />
           <p className="mt-5 text-sm leading-relaxed text-subtle">
             Online casino and sportsbook with live roulette, teen patti, blackjack, andar bahar, crash games and betting
             on cricket, football, tennis and horse racing.
@@ -47,7 +47,7 @@ export async function Footer() {
         </div>
 
         <nav aria-label="Explore">
-          <p className="text-xs uppercase tracking-[0.2em] text-subtle">Explore</p>
+          <p className="text-xs tracking-normal text-subtle">Explore</p>
           <ul className="mt-5 space-y-3">
             {explore.map((l) => (
               <li key={l.href}>
@@ -60,7 +60,7 @@ export async function Footer() {
         </nav>
 
         <nav aria-label="Latest articles">
-          <p className="text-xs uppercase tracking-[0.2em] text-subtle">Latest articles</p>
+          <p className="text-xs tracking-normal text-subtle">Latest articles</p>
           <ul className="mt-5 space-y-3">
             {sortedPosts.slice(0, 3).map((p) => (
               <li key={p.slug}>
@@ -73,14 +73,14 @@ export async function Footer() {
         </nav>
 
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-subtle">Play responsibly</p>
+          <p className="text-xs tracking-normal text-subtle">Play responsibly</p>
           <a
             href={links.responsibleGaming}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-5 flex items-center gap-3 text-sm text-muted transition hover:text-text"
           >
-            <span className="rounded-full border-2 border-gold px-2 py-0.5 text-xs font-semibold text-gold">18+</span>
+            <span className="rounded-full border-2 border-gold px-2 py-0.5 text-xs font-medium text-gold">18+</span>
             Responsible gaming
           </a>
           <p className="mt-4 text-xs leading-relaxed text-subtle">Gambling can be addictive. Bonus terms apply.</p>
