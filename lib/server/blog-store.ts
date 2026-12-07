@@ -137,3 +137,36 @@ export async function getPublishedPosts(): Promise<Post[]> {
 export async function getPublishedPost(slug: string): Promise<Post | undefined> {
   return (await getPublishedPosts()).find((p) => p.slug === slug);
 }
+
+// ---------- permanent delete ----------
+
+/** Media URLs an article points at (cover, social image, images in the body). */
+export function mediaUrlsOf(p: Post): string[] {
+  const urls = new Set<string>();
+  if (p.cover) urls.add(p.cover);
+  if (p.seo?.ogImage) urls.add(p.seo.ogImage);
+  for (const b of p.body ?? []) if (b.type === "image") urls.add(b.src);
+  for (const m of (p.content ?? "").matchAll(/<img[^>]+src="([^"]+)"/g)) urls.add(m[1]);
+  return [...urls];
+}
+
+/**
+ * Permanently removes an article, its revisions and redirects that point to it.
+ * Tags, category and SEO data live on the article document, so they go with it.
+ * Returns the deleted article, or null if it didn't exist.
+ */
+export async function purgePost(id: string): Promise<Post | null> {
+  const prev = await (await blogs()).findOneAndDelete({ id }, NO_ID);
+  if (!prev) return null;
+  await (await revisions()).deleteMany({ postId: id });
+  await (await redirects()).deleteMany({ $or: [{ to: prev.slug }, { from: prev.slug }] });
+  return prev;
+}
+
+/** Of the given URLs, the ones no remaining article uses. */
+export async function unusedMediaUrls(urls: string[]): Promise<string[]> {
+  if (!urls.length) return [];
+  const rest = await (await blogs()).find({}, NO_ID).toArray();
+  const used = new Set(rest.flatMap(mediaUrlsOf));
+  return urls.filter((u) => !used.has(u));
+}

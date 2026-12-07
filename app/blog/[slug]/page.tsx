@@ -173,16 +173,18 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
         </header>
 
         <figure className="mx-auto mt-10 max-w-5xl px-5 sm:px-8">
-          <div className="relative aspect-[16/8] overflow-hidden rounded-3xl border border-line">
+          <div className="overflow-hidden rounded-3xl border border-line">
             <Image
               src={post.cover}
               alt={post.coverMeta?.alt ?? ""}
               title={post.coverMeta?.title}
-              fill
+              width={0}
+              height={0}
               priority
               unoptimized={post.cover.startsWith("http")}
               sizes="(min-width:1024px) 1000px, 100vw"
-              className="object-cover object-[50%_15%]"
+              style={{ width: "100%", height: "auto" }}
+              className="mx-auto block max-h-[600px] object-contain"
             />
           </div>
           {post.coverMeta?.caption && <figcaption className="mt-2 text-center text-sm text-subtle">{post.coverMeta.caption}</figcaption>}

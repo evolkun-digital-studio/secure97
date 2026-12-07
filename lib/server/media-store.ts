@@ -128,3 +128,11 @@ export async function readUpload(filename: string): Promise<{ data: Buffer; mime
   for await (const c of b.openDownloadStream(f._id)) chunks.push(c as Buffer);
   return { data: Buffer.concat(chunks), mime: (f.metadata?.mime as string) ?? "application/octet-stream" };
 }
+
+/** Deletes media library assets whose URL is in the list. Returns how many were removed. */
+export async function deleteMediaByUrls(urls: string[]): Promise<number> {
+  if (!urls.length) return 0;
+  const found = await (await assets()).find({ url: { $in: urls } }, NO_ID).toArray();
+  for (const a of found) await deleteMedia(a.id);
+  return found.length;
+}
