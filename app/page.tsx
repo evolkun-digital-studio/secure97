@@ -7,7 +7,6 @@ import { FeaturedGames } from "@/components/hero-carousel";
 import { PlaySection } from "@/components/play/play-section";
 import { Navbar } from "@/components/navbar";
 import { TelegramBonus } from "@/components/telegram-bonus";
-import { WhatsAppFab } from "@/components/whatsapp-fab";
 import { WelcomePackage } from "@/components/welcome-package";
 import { BlogTeaser } from "@/components/blog-teaser";
 import { faqs, links, SITE_URL } from "@/lib/content";
@@ -21,7 +20,7 @@ const jsonLd = {
       name: "Secure 97",
       url: SITE_URL,
       logo: `${SITE_URL}/brand/secure97-logo.webp`,
-      sameAs: [links.telegram, links.instagram, links.whatsapp],
+      sameAs: [links.telegram, links.instagram],
     },
     {
       "@type": "WebSite",
@@ -60,7 +59,6 @@ export default function Home() {
         <Faq />
       </main>
       <Footer />
-      <WhatsAppFab />
     </>
   );
 }

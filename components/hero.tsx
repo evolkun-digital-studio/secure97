@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronsDown, ChevronsRight } from "lucide-react";
+import { ArrowRight, ChevronsDown, ChevronsRight } from "lucide-react";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { Fragment, type CSSProperties, type PointerEvent } from "react";
-import { bonusSteps, links, welcomeBonus } from "@/lib/content";
+import { bonusSteps, links } from "@/lib/content";
 import { Coin, TelegramIcon } from "./brand-icons";
 import { BonusWheel } from "./bonus-wheel";
 import { JungleScene } from "./jungle-scene";
@@ -47,12 +47,17 @@ export function Hero() {
         <div className="order-2 text-center lg:order-1 lg:text-left">
           <h1
             id="hero-title"
-            className="text-[28px] font-normal leading-[1.25] tracking-[-0.025em] text-white sm:text-[32px] lg:text-[36px] xl:text-[40px]"
+            className="text-[34px] font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-[42px] lg:text-[46px] xl:text-[52px]"
           >
-            {welcomeBonus.headline.map((line, i) => (
-              <span key={line} className="block overflow-hidden pb-[0.06em] sm:whitespace-nowrap">
+            {[
+              <>
+                Up to <span className="text-lime">$3,950</span>
+              </>,
+              <>+ 200 free spins.</>,
+            ].map((line, i) => (
+              <span key={i} className="block overflow-hidden pb-[0.08em] sm:whitespace-nowrap">
                 <motion.span
-                  className="block text-white"
+                  className="block"
                   initial={reduce ? false : { y: "105%" }}
                   animate={{ y: 0 }}
                   transition={{ duration: 0.9, delay: 0.15 + i * 0.12, ease: EASE }}
@@ -64,26 +69,19 @@ export function Hero() {
             <span className="sr-only"> — Secure 97 online casino and sports betting</span>
           </h1>
 
-          <motion.p {...rise(0.55)} className="mx-auto mt-5 max-w-sm text-sm leading-relaxed text-muted lg:mx-0">
-            Live tables, 3,000+ slots and sports — with a welcome package spread across your first five deposits.
+          <motion.p {...rise(0.45)} className="mx-auto mt-5 max-w-sm text-sm leading-relaxed text-muted lg:mx-0">
+            Split across your first five deposits. 3,000+ slots, live tables and sports in one place.
           </motion.p>
 
-          <motion.div {...rise(0.65)} className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
-            <PillButton href={links.site("hero")} className="btn-sheen w-full sm:w-auto">
-              Get bonus
+          <motion.div {...rise(0.55)} className="mt-8 flex flex-col items-center gap-5 sm:flex-row sm:justify-center sm:gap-8 lg:justify-start">
+            <PillButton href={links.site("hero")} className="btn-sheen w-full gap-2 sm:w-auto">
+              Claim bonus <ArrowRight className="h-4 w-4" />
             </PillButton>
-            <a
-              href="#bonus"
-              className="inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 text-sm text-text backdrop-blur transition hover:border-[#229ed9]/60 hover:bg-[#229ed9]/10 sm:w-auto"
-            >
+            <a href="#bonus" className="inline-flex items-center gap-2 text-sm text-text/80 transition hover:text-white">
               <TelegramIcon className="h-4 w-4 text-[#2aabee]" />
-              Join Telegram for more
+              Join our Telegram
             </a>
           </motion.div>
-
-          <motion.p {...rise(0.75)} className="mt-5 text-xs text-subtle">
-            18+ · Bonus terms apply · Play responsibly
-          </motion.p>
         </div>
 
         {/* wheel */}

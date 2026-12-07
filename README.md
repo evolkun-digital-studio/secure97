@@ -15,7 +15,7 @@ Open http://localhost:3000. Use `npm run build` and `npm start` for production.
 
 Set `NEXT_PUBLIC_SITE_URL` to the production website origin before building. It controls site links, canonical URLs, sitemap, robots and structured data; it defaults to http://localhost:3000 for development.
 
-Update the Telegram, Instagram and WhatsApp links in `lib/content.ts`. Configure `MONGODB_URI`, `MONGODB_DB`, `ADMIN_SECRET` and `ADMIN_PASSWORD` for the admin dashboard. The default database name is `securr97`; set `MONGODB_DB` explicitly to use an existing database.
+Update the Telegram and Instagram links in `lib/content.ts`. Configure `MONGODB_URI`, `MONGODB_DB`, `ADMIN_SECRET` and `ADMIN_PASSWORD` for the admin dashboard. The default database name is `securr97`; set `MONGODB_DB` explicitly to use an existing database.
 
 The supplied transparent logo is in `public/brand/secure97-logo.webp`. The matching brand icon is in `app/icon.png`.
 

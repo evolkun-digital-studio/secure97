@@ -15,12 +15,11 @@ const utm = (campaign: string) =>
   `?utm_source=landing&utm_medium=cta&utm_campaign=${campaign}`;
 
 export const links = {
-  site: (campaign = "landing") => `${SITE_URL}/${utm(campaign)}`,
+  site: (campaign = "landing") => `https://secure971.ae/${utm(campaign)}`,
   casino: `${SITE_URL}/casino-home${utm("games")}`,
   // TODO: replace with the real handles
-  telegram: "https://t.me/YOUR_TELEGRAM_CHANNEL",
-  instagram: "https://www.instagram.com/YOUR_INSTAGRAM",
-  whatsapp: "https://wa.me/971XXXXXXXXX",
+  telegram: "https://t.me/+OeU-bGu44SNjNmE0",
+  instagram: "https://www.instagram.com/secure971.ae/",
   responsibleGaming: `${SITE_URL}/responsible-gaming`,
 };
 
@@ -71,7 +70,7 @@ export const faqs = [
   },
   {
     q: "Is Secure 97 secure?",
-    a: "Secure 97 uses secure, encrypted payments and protects your account data. Support is available around the clock on WhatsApp.",
+    a: "Secure 97 uses secure, encrypted payments and protects your account data. Support is available around the clock.",
   },
   {
     q: "Are the free games real money?",
@@ -79,7 +78,7 @@ export const faqs = [
   },
   {
     q: "How can I contact support?",
-    a: "Chat with the team on WhatsApp any time, or message us on Telegram.",
+    a: "Message the team on Telegram any time.",
   },
 ];
 
@@ -107,5 +106,5 @@ export const welcomePackage = [
 export const stats = [
   { value: 3000, suffix: "+", label: "Slots & live tables" },
   { value: 100, suffix: "%", label: "Secure payments" },
-  { value: 24, suffix: "/7", label: "Support on WhatsApp" },
+  { value: 24, suffix: "/7", label: "Live support" },
 ];

@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { links } from "@/lib/content";
-import { InstagramIcon, TelegramIcon, WhatsAppIcon } from "./brand-icons";
+import { InstagramIcon, TelegramIcon } from "./brand-icons";
 import { Reveal, SectionTitle } from "./ui";
 
 const socials = [
@@ -20,14 +20,6 @@ const socials = [
     tone: "from-[#feda75] via-[#d62976] to-[#4f5bd5]",
     ring: "hover:border-pink/50",
   },
-  {
-    name: "WhatsApp",
-    caption: "24/7 support chat",
-    href: links.whatsapp,
-    Icon: WhatsAppIcon,
-    tone: "from-[#1f9e5a] to-[#5ada2e]",
-    ring: "hover:border-lime/50",
-  },
 ];
 
 export function Community() {
@@ -39,7 +31,7 @@ export function Community() {
             <span id="community-title">Stay close</span>
           </SectionTitle>
         </Reveal>
-        <ul className="mt-10 grid gap-4 md:grid-cols-3">
+        <ul className="mt-10 grid gap-4 md:grid-cols-2">
           {socials.map(({ name, caption, href, Icon, tone, ring }, i) => (
             <li key={name}>
               <Reveal delay={i * 0.08}>
