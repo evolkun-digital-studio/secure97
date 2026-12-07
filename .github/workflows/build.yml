@@ -1,0 +1,90 @@
+name: Secure971 Production Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: secure97-production-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB: secure97_ci
+      NEXT_PUBLIC_SITE_URL: https://landing.secure971.ae
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: 1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.23.0'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --include=dev
+
+      - name: Security audit
+        run: npm audit --audit-level=high
+
+      - name: Wait for MongoDB
+        run: |
+          for i in $(seq 1 30); do
+            if node -e '
+              const {MongoClient}=require("mongodb");
+              const c=new MongoClient(process.env.MONGODB_URI,
+                {serverSelectionTimeoutMS:1000});
+              c.connect().then(()=>c.close())
+                .catch(()=>process.exit(1));
+            '; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Production build
+        run: npm run build
+
+      - name: Prepare standalone artifact
+        run: |
+          test -f .next/standalone/server.js
+
+          mkdir -p .next/standalone/.next
+          cp -a .next/static .next/standalone/.next/
+          cp -a public .next/standalone/
+
+          find .next/standalone -type f \
+            \( -name '.env' -o -name '.env.*' \) -delete
+
+          tar -czf secure97-standalone.tar.gz \
+            -C .next/standalone .
+
+          sha256sum secure97-standalone.tar.gz \
+            > secure97-standalone.tar.gz.sha256
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: secure97-linux-production
+          path: |
+            secure97-standalone.tar.gz
+            secure97-standalone.tar.gz.sha256
+          retention-days: 2
