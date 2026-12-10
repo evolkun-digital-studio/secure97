@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { setArticleStatus } from "@/app/admin/article-actions";
+import { duplicateArticle, setArticleStatus } from "@/app/admin/article-actions";
 import { fmtDateTime, StatusBadge } from "@/components/admin/ui";
 import type { ArticleRow as Row } from "@/components/admin/article-rows";
 import { formatDate, isLive, type Post } from "@/lib/blog";
@@ -213,6 +213,9 @@ export function ArticlesTable({ rows: initial, canPublish, canDelete }: { rows: 
                           <button className="text-subtle hover:text-text">Archive</button>
                         </form>
                       )}
+                      <form action={duplicateArticle.bind(null, id)}>
+                        <button className="text-muted hover:text-text">Duplicate</button>
+                      </form>
                       {canDelete && (
                         <button type="button" onClick={() => setConfirmIds([id])} className="text-[#d92d20] hover:underline">
                           Delete

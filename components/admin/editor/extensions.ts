@@ -105,3 +105,51 @@ export function changeIndent(editor: Editor, dir: 1 | -1): boolean {
   if (changed) view.dispatch(tr);
   return true; // keep focus in the editor on Tab
 }
+
+/**
+ * Image with a visible caption:
+ * <figure data-figure><img src alt title loading="lazy"><figcaption>…</figcaption></figure>
+ * The caption is inline content, so it can hold links (photo credits) and formatting.
+ * Decorative images keep an empty alt attribute.
+ */
+export const Figure = Node.create({
+  name: "figure",
+  group: "block",
+  content: "inline*",
+  marks: "_",
+  draggable: true,
+  isolating: true,
+  addAttributes() {
+    return {
+      src: { default: "", renderHTML: () => ({}) },
+      alt: { default: "", renderHTML: () => ({}) },
+      title: { default: null, renderHTML: () => ({}) },
+      decorative: { default: false, renderHTML: () => ({}) },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: "figure",
+        contentElement: "figcaption",
+        getAttrs: (el) => {
+          const img = (el as HTMLElement).querySelector("img");
+          if (!img?.getAttribute("src")) return false;
+          return {
+            src: img.getAttribute("src") ?? "",
+            alt: img.getAttribute("alt") ?? "",
+            title: img.getAttribute("title"),
+            decorative: img.hasAttribute("data-decorative"),
+          };
+        },
+      },
+    ];
+  },
+  renderHTML({ node }) {
+    const a = node.attrs as { src: string; alt: string; title: string | null; decorative: boolean };
+    const img: Record<string, string> = { src: a.src, alt: a.decorative ? "" : a.alt, loading: "lazy" };
+    if (a.title) img.title = a.title;
+    if (a.decorative) img["data-decorative"] = "";
+    return ["figure", { "data-figure": "" }, ["img", img], ["figcaption", 0]];
+  },
+});

@@ -54,7 +54,7 @@ import {
   Underline as UnderlineIcon,
 } from "lucide-react";
 import { MediaPicker } from "@/components/admin/media-picker";
-import { Callout, changeIndent, Indent, MediaText } from "./extensions";
+import { Callout, Figure, changeIndent, Indent, MediaText } from "./extensions";
 import { Dialog, Dropdown, MenuItem, MenuLabel, MenuSep, ToolButton } from "./menu";
 
 const mod = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -232,6 +232,7 @@ export function RichEditor({
       Subscript,
       Superscript,
       Callout,
+      Figure,
       MediaText,
       Indent,
       CharacterCount,
@@ -600,7 +601,7 @@ export function RichEditor({
         <MediaPicker
           onClose={() => setPicker(null)}
           onSelect={(a) => {
-            if (picker.mode === "image") editor.chain().focus().setImage({ src: a.url, alt: a.alt ?? "", title: a.caption || a.title || undefined }).run();
+            if (picker.mode === "image") editor.chain().focus().insertContent(figureContent(a)).run();
             else
               editor
                 .chain()
@@ -613,6 +614,21 @@ export function RichEditor({
       )}
     </div>
   );
+}
+
+/** A library image as a captioned figure (caption and photo credit come from the media library). */
+export function figureContent(a: { url: string; alt?: string; title?: string; caption?: string; photographer?: string; photographerUrl?: string; provider?: string; sourceUrl?: string }) {
+  const content: Record<string, unknown>[] = [];
+  if (a.caption) content.push({ type: "text", text: a.caption });
+  if (a.photographer && a.provider && a.provider !== "upload") {
+    const providerName = a.provider === "pexels" ? "Pexels" : a.provider === "unsplash" ? "Unsplash" : a.provider;
+    if (content.length) content.push({ type: "text", text: " · " });
+    content.push({ type: "text", text: "Photo by " });
+    content.push(a.photographerUrl ? { type: "text", text: a.photographer, marks: [{ type: "link", attrs: { href: a.photographerUrl } }] } : { type: "text", text: a.photographer });
+    content.push({ type: "text", text: " on " });
+    content.push(a.sourceUrl ? { type: "text", text: providerName, marks: [{ type: "link", attrs: { href: a.sourceUrl } }] } : { type: "text", text: providerName });
+  }
+  return { type: "figure", attrs: { src: a.url, alt: a.alt ?? "", title: a.title || null }, content };
 }
 
 const Sep = () => <span className="mx-1 h-5 w-px bg-[#e4e6ea]" />;

@@ -18,6 +18,9 @@ async function ensureIndexes(db: Db) {
     db.collection("activity_logs").createIndex({ targetId: 1, at: -1 }),
     db.collection("notifications").createIndex({ userId: 1, at: -1 }),
     db.collection("admin_preferences").createIndex({ userId: 1 }, { unique: true }),
+    db.collection("ai_usage").createIndex({ at: -1 }),
+    db.collection("ai_usage").createIndex({ userId: 1, at: -1 }),
+    db.collection("media_assets").createIndex({ url: 1 }),
   ]);
 }
 

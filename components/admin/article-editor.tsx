@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  FileUp,
+  ListChecks,
   History,
   ImagePlus,
   Link2,
@@ -33,14 +35,26 @@ import {
   Tag,
   Trash2,
   Undo2,
+  Wand2,
   X,
   XCircle,
 } from "lucide-react";
-import { deleteArticle, saveArticle, type ArticleInput, type Intent } from "@/app/admin/article-actions";
-import { CATEGORIES, countWords, DEFAULT_AUTHOR, htmlToText, postHtml, postId, type Post, type PostReview, type PostStatus } from "@/lib/blog";
+import { deleteArticle, duplicateArticle, saveArticle, type ArticleInput, type Intent, type SaveResult } from "@/app/admin/article-actions";
+import type { ArticleContext, Brief } from "@/lib/ai-schemas";
+import { aiRequest } from "@/lib/admin-api";
+import { bodyWordCount, CATEGORIES, DEFAULT_AUTHOR, DISCLAIMER_TEXT, postHtml, postId, WORD_RANGE, WORDS_PER_MINUTE, wordRangeStatus, type Post, type PostReview, type PostStatus } from "@/lib/blog";
+import { qualityChecklist, type SiblingMeta } from "@/lib/content-quality";
 import { analyze, type Check as SeoCheck } from "@/lib/seo-analysis";
+import type { MediaAsset } from "@/lib/server/media-store";
+import type { OriginalityReport } from "@/lib/server/originality";
+import type { ApplyOptions, Draft as AiDraft } from "./ai/article-draft";
+import { AiWriter } from "./ai/ai-writer";
+import { AssistantPanel } from "./ai/assistant-panel";
+import { Checklist, FactCheck, OriginalityPanel } from "./ai/checks-panel";
+import { ImageSeo, useImageMetadata } from "./ai/image-seo";
+import { ImportDialog } from "./ai/import-dialog";
 import { Dialog, Dropdown, MenuItem, MenuSep } from "./editor/menu";
-import { RichEditor } from "./editor/rich-editor";
+import { figureContent, RichEditor } from "./editor/rich-editor";
 import { MediaPicker } from "./media-picker";
 import { STATUS_LABEL, StatusBadge } from "./ui";
 
@@ -62,8 +76,12 @@ function toDraft(p: Post | null, me: EditorUser): Draft {
     coverMeta: p?.coverMeta ?? {},
     seo: { breadcrumbs: true, twitterCard: "summary_large_image", ...p?.seo },
     enrichment: { takeaways: [], faq: [], ...p?.enrichment },
+    editorial: { disclaimer: true, factCheck: "unchecked", reviewFlags: [], references: [], ...p?.editorial },
   };
 }
+
+export type EditorFeatures = { ai: boolean; stock: boolean; externalPlagiarism: boolean };
+type PickTarget = { target: "cover" | "og" | "insert"; tab?: "library" | "stock"; q?: string };
 
 const toLocalInput = (iso?: string) => {
   if (!iso) return "";
@@ -75,6 +93,7 @@ const at9 = (d: Date) => {
   return toLocalInput(d.toISOString());
 };
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+const AUTOSAVE_MS = 15_000;
 const ago = (iso?: string) => {
   if (!iso) return "";
   const s = (Date.now() - Date.parse(iso)) / 1000;
@@ -264,12 +283,18 @@ export function ArticleEditor({
   canEdit,
   canPublish,
   canDelete,
+  siblings = [],
+  features = { ai: false, stock: false, externalPlagiarism: false },
+  autoOpen,
 }: {
   initial: Post | null;
   me: EditorUser;
   canEdit: boolean;
   canPublish: boolean;
   canDelete: boolean;
+  siblings?: SiblingMeta[];
+  features?: EditorFeatures;
+  autoOpen?: "ai" | "import" | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -286,9 +311,15 @@ export function ArticleEditor({
   const [triedSave, setTriedSave] = useState(false);
   const [schedule, setSchedule] = useState(toLocalInput(initial?.publishAt));
   const [panel, setPanel] = useState(true);
-  const [tab, setTab] = useState<"document" | "seo" | "enrich">("document");
+  const [tab, setTab] = useState<"document" | "seo" | "ai" | "checks" | "enrich">("document");
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [picking, setPicking] = useState<"cover" | "og" | null>(null);
+  const [picking, setPicking] = useState<PickTarget | null>(null);
+  const [writer, setWriter] = useState<"article" | "outline" | null>(autoOpen === "ai" && canEdit && features.ai ? "article" : null);
+  const [importing, setImporting] = useState(autoOpen === "import" && canEdit);
+  const [originality, setOriginality] = useState<OriginalityReport | null>(null);
+  const [regen, setRegen] = useState<{ op: "originality"; snippet: string; nonce: number } | null>(null);
+  const [autosaving, setAutosaving] = useState(false);
+  const changeSeq = useRef(0);
   const [coverLink, setCoverLink] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null); // snapshot of the HTML while open
   const [changesNote, setChangesNote] = useState<string | null>(null);
@@ -339,28 +370,69 @@ export function ArticleEditor({
   // ---- field helpers ----
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setD((s) => ({ ...s, [k]: v }));
+    changeSeq.current++;
     setDirty(true);
   };
   const setSeo = (patch: Partial<NonNullable<Draft["seo"]>>) => set("seo", { ...d.seo, ...patch });
   const setEn = (patch: Partial<NonNullable<Draft["enrichment"]>>) => set("enrichment", { ...d.enrichment, ...patch });
   const setCover = (patch: Partial<NonNullable<Draft["coverMeta"]>>) => set("coverMeta", { ...d.coverMeta, ...patch });
+  // functional update: safe when several AI results land at once
+  const setEd = (patch: Partial<NonNullable<Draft["editorial"]>>) => {
+    setD((s) => ({ ...s, editorial: { ...s.editorial, ...patch } }));
+    changeSeq.current++;
+    setDirty(true);
+  };
 
   const htmlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const onHtml = useCallback((h: string) => {
     htmlRef.current = h;
+    changeSeq.current++;
     setDirty(true);
     clearTimeout(htmlTimer.current);
     htmlTimer.current = setTimeout(() => setHtml(h), 300);
   }, []);
 
   const analysis = useMemo(() => analyze({ ...d, html }), [d, html]);
-  const words = countWords(htmlToText(html));
-  const minutes = words ? Math.max(1, Math.round(words / 220)) : 0;
+  const words = bodyWordCount(html);
+  const minutes = words ? Math.max(1, Math.round(words / WORDS_PER_MINUTE)) : 0;
+  const range = wordRangeStatus(words);
+  const quality = useMemo(
+    () =>
+      qualityChecklist({
+        id,
+        title: d.title,
+        slug: d.slug || slugify(d.title),
+        excerpt: d.excerpt,
+        html,
+        cover: d.cover,
+        coverMeta: d.coverMeta,
+        seo: d.seo,
+        editorial: d.editorial,
+        faqCount: d.enrichment?.faq?.length ?? 0,
+        siblings,
+        originality: originality && { status: originality.internal.status, flagged: originality.internal.flagged.length, checkedAt: originality.checkedAt },
+      }),
+    [id, d, html, siblings, originality],
+  );
+  const toFix = quality.filter((q) => q.level === "bad").length;
+  const aiContext = useCallback(
+    (): ArticleContext => ({
+      title: d.title,
+      primaryKeyword: d.seo?.focusKeyword ?? "",
+      secondaryKeywords: d.seo?.secondaryKeywords ?? [],
+      excerpt: d.excerpt,
+      category: d.category,
+      slug: d.slug || slugify(d.title),
+      html: (editor?.getHTML() ?? htmlRef.current).slice(0, 120_000),
+    }),
+    [d, editor],
+  );
+  const coverAi = useImageMetadata(aiContext, id);
   const autoSlug = slugify(d.title);
   const slug = d.slug || autoSlug;
 
   // ---- save ----
-  const save = (intent: Intent = "save", note = "") =>
+  const save = (intent: Intent = "save", note = "", allowWordCount = false): void =>
     startTransition(async () => {
       setTriedSave(true);
       setMsg({});
@@ -371,8 +443,23 @@ export function ArticleEditor({
       clearTimeout(htmlTimer.current);
       setHtml(content);
       const publishAt = intent === "schedule" && schedule ? new Date(schedule).toISOString() : d.publishAt;
-      const res = await saveArticle({ ...d, publishAt, content, id }, intent, note);
+      const seqAtStart = changeSeq.current;
+      const res: SaveResult = await saveArticle({ ...d, publishAt, content, id }, intent, note, { allowWordCount });
       if (res.error) {
+        if (res.field === "words" && canPublish && intent !== "submit") {
+          if (window.confirm(`${res.error}\n\nPublish anyway? This is logged in the activity log.`)) {
+            save(intent, note, true);
+            return;
+          }
+        }
+        if (res.field === "factcheck") {
+          setPanel(true);
+          setTab("checks");
+        }
+        if (res.field === "duplicate") {
+          setPanel(true);
+          setTab("seo");
+        }
         setMsg({ error: res.error, field: res.field });
         if (res.field === "content") editor?.commands.focus("end");
         if (res.field === "schedule") {
@@ -385,7 +472,7 @@ export function ArticleEditor({
         localStorage.removeItem(draftKey);
         localStorage.removeItem("securr97-admin-draft:new");
       } catch {}
-      setDirty(false);
+      if (changeSeq.current === seqAtStart) setDirty(false);
       setStatus(res.status!);
       setReview(res.review);
       setSavedAt(res.updatedAt);
@@ -407,6 +494,98 @@ export function ArticleEditor({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  // Autosave: drafts only (a published article must never change without an explicit Update).
+  // Uses the normal save path, so validation, revisions and permissions all apply.
+  const autosaveRef = useRef<() => void>(() => {});
+  const autosaveNow = () => {
+    if (readOnly || status !== "draft" || !dirty || pending || autosaving || !d.title.trim()) return;
+    const seq = changeSeq.current;
+    const content = editor?.getHTML() ?? htmlRef.current;
+    setAutosaving(true);
+    saveArticle({ ...d, content, id }, "save", "", { autosave: true })
+      .then((res) => {
+        if (res.error) return; // shown on the next manual save; don't interrupt writing
+        if (changeSeq.current === seq) setDirty(false);
+        setSavedAt(res.updatedAt);
+        setD((s) => (s.slug ? s : { ...s, slug: res.slug! }));
+        if (!id && res.id) {
+          setId(res.id);
+          window.history.replaceState(null, "", `/admin/articles/${res.id}`);
+        }
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {}
+      })
+      .catch(() => {})
+      .finally(() => setAutosaving(false));
+  };
+  useLayoutEffect(() => {
+    autosaveRef.current = autosaveNow;
+  });
+  useEffect(() => {
+    if (!dirty || status !== "draft" || readOnly) return;
+    const t = setTimeout(() => autosaveRef.current(), AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [d, html, dirty, status, readOnly]);
+
+  /** Puts an AI or imported draft into the editor. Nothing is saved or published here. */
+  const applyDraft = (dr: AiDraft, o: ApplyOptions, extra: { aiAssisted: boolean; brief?: Brief }) => {
+    if (!editor) return;
+    if (o.mode === "append" && htmlRef.current.replace(/<[^>]+>/g, "").trim()) {
+      editor.chain().focus("end").insertContent(dr.html).run();
+    } else {
+      editor.commands.setContent(dr.html, { emitUpdate: true });
+    }
+    const content = editor.getHTML();
+    htmlRef.current = content;
+    setHtml(content);
+    setD((s) => {
+      const next: Draft = { ...s };
+      if (o.fillFields) {
+        next.title = dr.title || s.title;
+        next.excerpt = dr.excerpt || s.excerpt;
+        if (dr.slug && (!s.slug || status === "draft")) next.slug = dr.slug;
+        if (dr.tags.length) next.tags = [...new Set([...(s.tags ?? []), ...dr.tags])].slice(0, 20);
+        next.seo = {
+          ...s.seo,
+          ...(dr.metaTitle && { title: dr.metaTitle }),
+          ...(dr.metaDescription && { description: dr.metaDescription }),
+          ...(extra.brief?.primaryKeyword && { focusKeyword: extra.brief.primaryKeyword }),
+          ...(extra.brief?.secondaryKeywords.length && { secondaryKeywords: extra.brief.secondaryKeywords }),
+        };
+        if (dr.faqs.length) next.enrichment = { ...s.enrichment, faq: [...(o.mode === "append" ? (s.enrichment?.faq ?? []) : []), ...dr.faqs].slice(0, 30) };
+        if (!s.category && extra.brief?.category) next.category = extra.brief.category;
+      }
+      const refs = [...(s.editorial?.references ?? []), ...dr.citations.map((c) => ({ title: c.title, url: c.url }))];
+      next.editorial = {
+        ...s.editorial,
+        ...(extra.aiAssisted && { aiAssisted: true, factCheck: "needs_review" as const }),
+        reviewFlags: [...(s.editorial?.reviewFlags ?? []), ...dr.reviewFlags].slice(0, 30),
+        references: [...new Map(refs.map((r) => [r.url, r])).values()].slice(0, 30),
+      };
+      return next;
+    });
+    changeSeq.current++;
+    setDirty(true);
+    setWriter(null);
+    setImporting(false);
+    setMsg({ ok: extra.aiAssisted ? "Inserted. Review every fact, then mark the fact check as verified in the Checks tab before publishing." : "Imported. Review the content and fill in any missing fields." });
+    setPanel(true);
+    setTab("checks");
+  };
+
+  const onPicked = (a: MediaAsset) => {
+    if (!picking) return;
+    if (picking.target === "og") setSeo({ ogImage: a.url });
+    else if (picking.target === "insert") editor?.chain().focus().insertContent(figureContent(a)).run();
+    else coverPicked(a.url, a);
+    setPicking(null);
+  };
+
+  const suggestImageKeywords = features.ai
+    ? async () => (await aiRequest({ task: "image_keywords", context: aiContext(), articleId: id })).data.keywords.map((k) => k.query)
+    : undefined;
 
   const titleError = (triedSave && !d.title.trim()) || msg.field === "title";
   const tz = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
@@ -473,17 +652,26 @@ export function ArticleEditor({
     );
   }
 
-  const coverPicked = (url: string, meta?: { alt?: string; title?: string; caption?: string; description?: string }) => {
+  const coverPicked = (url: string, meta?: Partial<MediaAsset>) => {
     setD((s) => ({
       ...s,
       cover: url,
       coverMeta: {
-        alt: s.coverMeta?.alt || meta?.alt,
-        title: s.coverMeta?.title || meta?.title,
-        caption: s.coverMeta?.caption || meta?.caption,
-        description: s.coverMeta?.description || meta?.description,
+        alt: meta?.alt || s.coverMeta?.alt,
+        title: meta?.title || s.coverMeta?.title,
+        caption: meta?.caption || s.coverMeta?.caption,
+        description: meta?.description || s.coverMeta?.description,
+        decorative: meta?.decorative,
+        filename: meta?.filename,
+        source: meta?.provider ?? (meta ? "upload" : url),
+        sourceUrl: meta?.sourceUrl,
+        photographer: meta?.photographer,
+        photographerUrl: meta?.photographerUrl,
+        width: meta?.width,
+        height: meta?.height,
       },
     }));
+    changeSeq.current++;
     setDirty(true);
     if (msg.field === "cover") setMsg({});
   };
@@ -512,7 +700,7 @@ export function ArticleEditor({
           <p className="truncate text-[17px] font-medium leading-tight">{d.title || "Untitled article"}</p>
           <p className="flex items-center gap-1.5 text-sm text-[#50565f]">
             <span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-500" : "bg-emerald-500"}`} />
-            {dirty ? "Unsaved changes" : id ? `Saved ${ago(savedAt)}` : "New article"}
+            {autosaving ? "Saving draft…" : dirty ? (status === "draft" && !readOnly && d.title.trim() ? "Unsaved changes · autosave on" : "Unsaved changes") : id ? `Saved ${ago(savedAt)}` : "New article"}
           </p>
         </div>
 
@@ -520,6 +708,21 @@ export function ArticleEditor({
           <span className="mr-1 hidden md:inline-flex">
             <StatusBadge status={status} />
           </span>
+          {!readOnly && features.ai && (
+            <button
+              type="button"
+              onClick={() => setWriter("article")}
+              title="Generate with AI"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-[#cfe0f7] bg-white px-3 text-[15px] font-medium text-[#0b6bde] transition hover:bg-[#f0f6ff]"
+            >
+              <Sparkles className="h-4 w-4" /> <span className="max-md:hidden">Generate with AI</span>
+            </button>
+          )}
+          {!readOnly && (
+            <button type="button" title="Import document" aria-label="Import document" onClick={() => setImporting(true)} className={iconBtn}>
+              <FileUp className="h-5 w-5" />
+            </button>
+          )}
           <button type="button" title="Undo" aria-label="Undo" disabled={readOnly || !editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()} className={`${iconBtn} max-sm:hidden`}>
             <Undo2 className="h-5 w-5" />
           </button>
@@ -544,8 +747,19 @@ export function ArticleEditor({
               <>
                 {id && <MenuItem icon={<History className="h-4 w-4" />} label="Revision history" onClick={() => (router.push(`/admin/articles/${id}/history`), close())} />}
                 {status === "published" && <MenuItem icon={<ExternalLink className="h-4 w-4" />} label="View live article" onClick={() => (window.open(publicUrl, "_blank"), close())} />}
+                {id && (
+                  <MenuItem
+                    icon={<Copy className="h-4 w-4" />}
+                    label="Duplicate as new draft"
+                    onClick={() => {
+                      close();
+                      if (dirty && !window.confirm("Duplicate the last saved version? Unsaved changes here won't be copied.")) return;
+                      startTransition(() => duplicateArticle(id));
+                    }}
+                  />
+                )}
                 <MenuItem
-                  icon={<Copy className="h-4 w-4" />}
+                  icon={<Link2 className="h-4 w-4" />}
                   label="Copy article link"
                   onClick={() => {
                     navigator.clipboard.writeText(`${location.origin}${publicUrl}`);
@@ -651,9 +865,14 @@ export function ArticleEditor({
                 <figure className="group relative overflow-hidden rounded-3xl border border-[#eceef1] bg-[#f6f6f6]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={d.cover} alt={d.coverMeta?.alt ?? ""} className="mx-auto block h-auto max-h-[600px] w-full object-contain" />
+                  {d.coverMeta?.photographer && d.coverMeta.source && d.coverMeta.source !== "upload" && (
+                    <span className="absolute bottom-3 right-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">
+                      Photo: {d.coverMeta.photographer} / {d.coverMeta.source === "pexels" ? "Pexels" : "Unsplash"}
+                    </span>
+                  )}
                   {!readOnly && (
                     <div className="absolute right-3 top-3 flex gap-2 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100">
-                      <button type="button" onClick={() => setPicking("cover")} className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow hover:bg-white">
+                      <button type="button" onClick={() => setPicking({ target: "cover" })} className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow hover:bg-white">
                         Replace
                       </button>
                       <button type="button" onClick={() => setCoverLink(d.cover)} className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow hover:bg-white">
@@ -664,7 +883,7 @@ export function ArticleEditor({
                       </button>
                     </div>
                   )}
-                  {!d.coverMeta?.alt && !readOnly && (
+                  {!d.coverMeta?.alt && !d.coverMeta?.decorative && !readOnly && (
                     <button
                       type="button"
                       onClick={() => {
@@ -686,9 +905,14 @@ export function ArticleEditor({
                   <p className="mx-auto mt-2 max-w-sm text-[15px] text-[#50565f]">It appears at the top of the article and when it’s shared.</p>
                   {!readOnly && (
                     <div className="mt-5 flex justify-center gap-2">
-                      <button type="button" onClick={() => setPicking("cover")} className={btnPrimary}>
+                      <button type="button" onClick={() => setPicking({ target: "cover" })} className={btnPrimary}>
                         <ImagePlus className="h-4 w-4" /> Choose image
                       </button>
+                      {features.stock && (
+                        <button type="button" onClick={() => setPicking({ target: "cover", tab: "stock", q: d.seo?.focusKeyword || d.title })} className={btnGhost}>
+                          <Search className="h-4 w-4" /> Stock photos
+                        </button>
+                      )}
                       <button type="button" onClick={() => setCoverLink("")} className={btnGhost}>
                         <Link2 className="h-4 w-4" /> Use a link
                       </button>
@@ -747,9 +971,23 @@ export function ArticleEditor({
 
           {/* ---- status bar ---- */}
           <footer className="flex h-11 shrink-0 items-center gap-2 border-t border-[#eceef1] bg-[#f7f8f9] px-5 text-sm text-[#50565f]">
-            <span>{words} words</span>
+            <span className={range === "ok" ? "text-emerald-700" : words ? "text-[#b26b00]" : ""} title={`Target ${WORD_RANGE.min}–${WORD_RANGE.max} words`}>
+              {words.toLocaleString("en")} / {WORD_RANGE.min}–{WORD_RANGE.max} words
+            </span>
             <span>·</span>
             <span>{minutes} min read</span>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => {
+                setPanel(true);
+                setTab("checks");
+              }}
+              className="hover:text-[#15181d]"
+            >
+              Checks {toFix ? <b className="text-[#d92d20]">{toFix} to fix</b> : <b className="text-emerald-600">ready</b>}
+            </button>
+            <span>·</span>
             <span>·</span>
             <button
               type="button"
@@ -769,12 +1007,14 @@ export function ArticleEditor({
         {panel && (
           <aside className="flex w-full max-w-[420px] shrink-0 flex-col border-l border-[#eceef1] bg-white max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:shadow-2xl">
             <div className="p-3">
-              <div role="tablist" className="grid grid-cols-3 gap-1 rounded-2xl bg-[#f1f2f4] p-1">
+              <div role="tablist" className="grid grid-cols-5 gap-1 rounded-2xl bg-[#f1f2f4] p-1">
                 {(
                   [
-                    ["document", "Document", FileText],
+                    ["document", "Publish", Rocket],
                     ["seo", "SEO", Search],
-                    ["enrich", "Enrich", Sparkles],
+                    ["ai", "AI", Wand2],
+                    ["checks", "Checks", ListChecks],
+                    ["enrich", "Extras", Plus],
                   ] as const
                 ).map(([k, label, Icon]) => (
                   <button
@@ -783,9 +1023,10 @@ export function ArticleEditor({
                     aria-selected={tab === k}
                     type="button"
                     onClick={() => setTab(k)}
-                    className={`flex h-10 items-center justify-center gap-2 rounded-xl text-[15px] transition ${tab === k ? "bg-white font-medium text-[#15181d] shadow-sm" : "text-[#50565f] hover:text-[#15181d]"}`}
+                    className={`relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-xs transition ${tab === k ? "bg-white font-medium text-[#15181d] shadow-sm" : "text-[#50565f] hover:text-[#15181d]"}`}
                   >
                     <Icon className="h-4 w-4" /> {label}
+                    {k === "checks" && toFix > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#d92d20]" />}
                   </button>
                 ))}
               </div>
@@ -869,6 +1110,42 @@ export function ArticleEditor({
                     )}
                   </section>
 
+                  <Section icon={<ListChecks className="h-5 w-5" />} title="Editorial" defaultOpen={!!d.editorial?.aiAssisted}>
+                    <Toggle
+                      checked={d.editorial?.disclaimer !== false}
+                      onChange={(v) => setEd({ disclaimer: v })}
+                      label="Show 21+ / responsible gaming notice"
+                      hint="Shown at the end of the article. Keep it on for gaming-related content."
+                      disabled={readOnly}
+                    />
+                    <p className="rounded-xl bg-[#f7f8f9] p-3 text-xs leading-relaxed text-[#50565f]">{DISCLAIMER_TEXT}</p>
+                    <Field label="Sources" hint="Official or reputable sources used for facts. Listed under the article and in structured data.">
+                      <div className="space-y-2">
+                        {(d.editorial?.references ?? []).map((r, i) => (
+                          <div key={i} className="flex gap-2">
+                            <input
+                              value={r.url}
+                              disabled={readOnly}
+                              onChange={(e) => setEd({ references: (d.editorial?.references ?? []).map((x, j) => (j === i ? { ...x, url: e.target.value.trim() } : x)) })}
+                              placeholder="https://…"
+                              className="admin-input h-10 text-sm"
+                            />
+                            {!readOnly && (
+                              <button type="button" aria-label="Remove source" onClick={() => setEd({ references: (d.editorial?.references ?? []).filter((_, j) => j !== i) })} className="px-1 text-[#8a9099] hover:text-[#d92d20]">
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        {!readOnly && (d.editorial?.references?.length ?? 0) < 30 && (
+                          <button type="button" onClick={() => setEd({ references: [...(d.editorial?.references ?? []), { url: "" }] })} className={`${btnGhost} h-9 text-sm`}>
+                            <Plus className="h-4 w-4" /> Add source
+                          </button>
+                        )}
+                      </div>
+                    </Field>
+                  </Section>
+
                   <Section icon={<Tag className="h-5 w-5" />} title="Organize">
                     <Field label="Content Type">
                       <select value={d.type} disabled={readOnly} onChange={(e) => set("type", e.target.value as Draft["type"])} className="admin-input h-11">
@@ -897,17 +1174,32 @@ export function ArticleEditor({
 
                   <Section
                     icon={<ImagePlus className="h-5 w-5" />}
-                    title="Cover image"
+                    title="Featured image"
                     defaultOpen={!!d.cover}
-                    badge={d.cover && !d.coverMeta?.alt ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">needs alt text</span> : null}
+                    badge={d.cover && !d.coverMeta?.alt && !d.coverMeta?.decorative ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">needs alt text</span> : null}
                   >
                     {!d.cover ? (
-                      <p className="text-sm text-[#50565f]">Add a cover image at the top of the article first.</p>
+                      <p className="text-sm text-[#50565f]">Add a featured image at the top of the article first.</p>
                     ) : (
                       <>
+                        {features.ai && !readOnly && (
+                          <button
+                            type="button"
+                            disabled={!!coverAi.busy}
+                            onClick={async () => {
+                              const m = await coverAi.generate(d.cover, `${d.title}. ${d.excerpt}`);
+                              if (m) setCover({ alt: m.decorative ? "" : m.alt, decorative: m.decorative || undefined, title: m.title, caption: d.coverMeta?.caption || m.caption || undefined, description: m.description, filename: m.filename });
+                            }}
+                            className={`${btnGhost} h-9 text-sm`}
+                          >
+                            <Sparkles className="h-4 w-4" /> {coverAi.busy ? "Looking at the image…" : "Generate image metadata with AI"}
+                          </button>
+                        )}
+                        {coverAi.error && <p className="text-sm text-[#b42318]">{coverAi.error}</p>}
                         <Field label="Alt text" count={d.coverMeta?.alt?.length ?? 0} max={125} hint="Describe the image for screen readers and search engines.">
-                          <input value={d.coverMeta?.alt ?? ""} disabled={readOnly} onChange={(e) => setCover({ alt: e.target.value })} className="admin-input h-11" />
+                          <input value={d.coverMeta?.decorative ? "" : (d.coverMeta?.alt ?? "")} disabled={readOnly || d.coverMeta?.decorative} onChange={(e) => setCover({ alt: e.target.value })} className="admin-input h-11" />
                         </Field>
+                        <Toggle checked={!!d.coverMeta?.decorative} onChange={(v) => setCover({ decorative: v || undefined })} label="Purely decorative" hint="Uses an empty alt attribute. Rare for a featured image." disabled={readOnly} />
                         <Field label="Title">
                           <input value={d.coverMeta?.title ?? ""} disabled={readOnly} onChange={(e) => setCover({ title: e.target.value })} className="admin-input h-11" />
                         </Field>
@@ -916,6 +1208,15 @@ export function ArticleEditor({
                         </Field>
                         <Field label="Description">
                           <textarea value={d.coverMeta?.description ?? ""} disabled={readOnly} onChange={(e) => setCover({ description: e.target.value })} rows={3} className="admin-input resize-y" />
+                        </Field>
+                        <Field label="SEO-friendly filename" hint="Applied when the image is uploaded; shown here for reference.">
+                          <input value={d.coverMeta?.filename ?? d.cover.split("/").pop()?.split("?")[0] ?? ""} disabled={readOnly} onChange={(e) => setCover({ filename: slugify(e.target.value) })} className="admin-input h-11" />
+                        </Field>
+                        <Field label="Image source">
+                          <input value={d.coverMeta?.source ?? ""} disabled={readOnly} onChange={(e) => setCover({ source: e.target.value })} placeholder="upload, pexels, unsplash or a URL" className="admin-input h-11" />
+                        </Field>
+                        <Field label="Photographer attribution">
+                          <input value={d.coverMeta?.photographer ?? ""} disabled={readOnly} onChange={(e) => setCover({ photographer: e.target.value })} placeholder="Photographer name" className="admin-input h-11" />
                         </Field>
                       </>
                     )}
@@ -963,7 +1264,20 @@ export function ArticleEditor({
                         className="admin-input resize-y"
                       />
                     </Field>
-                    <Field label="Focus keyword">
+                    {(() => {
+                      const others = siblings.filter((s) => s.id !== id);
+                      const n = (s?: string) => (s ?? "").toLowerCase().trim();
+                      const mt = n(d.seo?.title || d.title);
+                      const dupT = mt && others.find((s) => n(s.seoTitle || s.title) === mt);
+                      const dupD = metaDesc && others.find((s) => n(s.description) === n(metaDesc));
+                      return dupT || dupD ? (
+                        <p role="alert" className="rounded-xl bg-[#fdecea] p-3 text-sm text-[#b42318]">
+                          Duplicate metadata: {dupT ? `the SEO title matches “${dupT.title}”. ` : ""}
+                          {dupD ? `The meta description matches “${dupD.title}”.` : ""}
+                        </p>
+                      ) : null;
+                    })()}
+                    <Field label="Primary keyword">
                       <input value={d.seo?.focusKeyword ?? ""} disabled={readOnly} onChange={(e) => setSeo({ focusKeyword: e.target.value })} placeholder="e.g. live roulette" className="admin-input h-11" />
                     </Field>
                     <Field label="Secondary keywords" count={d.seo?.secondaryKeywords?.length ?? 0} max={15}>
@@ -1006,7 +1320,7 @@ export function ArticleEditor({
                       <div className="flex gap-2">
                         <input value={d.seo?.ogImage ?? ""} disabled={readOnly} onChange={(e) => setSeo({ ogImage: e.target.value })} placeholder={d.cover || "/uploads/…"} className="admin-input h-11" />
                         {!readOnly && (
-                          <button type="button" onClick={() => setPicking("og")} className={`${btnGhost} shrink-0`}>
+                          <button type="button" onClick={() => setPicking({ target: "og" })} className={`${btnGhost} shrink-0`}>
                             Library
                           </button>
                         )}
@@ -1024,11 +1338,88 @@ export function ArticleEditor({
                       </select>
                     </Field>
                   </Section>
+                  <Section icon={<Link2 className="h-5 w-5" />} title="Internal linking suggestions" defaultOpen={false}>
+                    <InternalLinkIdeas siblings={siblings} id={id} text={`${d.title} ${d.seo?.focusKeyword ?? ""} ${(d.seo?.secondaryKeywords ?? []).join(" ")} ${(d.tags ?? []).join(" ")}`} html={html} editor={editor} readOnly={readOnly} />
+                  </Section>
+                  <Section icon={<ImagePlus className="h-5 w-5" />} title="Images" defaultOpen={false}>
+                    <ImageSeo editor={editor} context={aiContext} articleId={id} aiEnabled={features.ai} readOnly={readOnly} />
+                    {!readOnly && (
+                      <button type="button" onClick={() => setPicking({ target: "insert" })} className={`${btnGhost} h-9 text-sm`}>
+                        <Plus className="h-4 w-4" /> Insert image at cursor
+                      </button>
+                    )}
+                  </Section>
                   <Section icon={<CheckCircle2 className="h-5 w-5" />} title="SEO checks" badge={<span className={`text-sm font-semibold ${scoreTone(analysis.seoScore)}`}>{analysis.seoScore}</span>}>
                     <Checks items={analysis.seo} />
                   </Section>
                   <Section icon={<FileText className="h-5 w-5" />} title="Readability" badge={<span className={`text-sm font-semibold ${scoreTone(analysis.readScore)}`}>{analysis.readScore}</span>}>
                     <Checks items={analysis.readability} />
+                  </Section>
+                </>
+              )}
+
+              {/* ===== AI ===== */}
+              {tab === "ai" &&
+                (features.ai ? (
+                  <AssistantPanel
+                    editor={editor}
+                    context={aiContext}
+                    articleId={id}
+                    readOnly={readOnly}
+                    openWriter={(m) => setWriter(m)}
+                    openImages={(q) => setPicking({ target: "insert", tab: "stock", q })}
+                    externalRequest={regen}
+                    onExternalHandled={() => setRegen(null)}
+                    apply={{
+                      metaTitle: (v) => setSeo({ title: v }),
+                      metaDescription: (v) => setSeo({ description: v }),
+                      faqs: (v) => setEn({ faq: [...(d.enrichment?.faq ?? []), ...v].slice(0, 30) }),
+                      seo: (v) =>
+                        setD((s) => ({
+                          ...s,
+                          ...(v.slug && { slug: v.slug }),
+                          seo: { ...s.seo, ...(v.metaTitle && { title: v.metaTitle }), ...(v.metaDescription && { description: v.metaDescription }), ...(v.secondaryKeywords && { secondaryKeywords: v.secondaryKeywords }) },
+                        })),
+                      reviewFlags: (v) => setEd({ reviewFlags: [...(d.editorial?.reviewFlags ?? []), ...v].slice(0, 30) }),
+                      markAiAssisted: () => !d.editorial?.aiAssisted && setEd({ aiAssisted: true, factCheck: "needs_review" }),
+                    }}
+                  />
+                ) : (
+                  <div className="mx-5 rounded-2xl bg-[#f7f8f9] p-4 text-sm text-[#50565f]">
+                    <p className="font-medium text-[#15181d]">AI isn&apos;t set up</p>
+                    <p className="mt-1">Add OPENAI_API_KEY (and optionally OPENAI_MODEL) to the server environment and restart, or ask an admin to enable AI in Settings → AI.</p>
+                  </div>
+                ))}
+
+              {/* ===== Checks ===== */}
+              {tab === "checks" && (
+                <>
+                  <Section icon={<ListChecks className="h-5 w-5" />} title="Content quality checklist">
+                    <Checklist
+                      items={quality}
+                      onAction={(a) => {
+                        if (a === "seo") setTab("seo");
+                        else if (a === "ai") setTab("ai");
+                        else if (a === "publish" || a === "cover") setTab("document");
+                      }}
+                    />
+                  </Section>
+                  <Section icon={<CheckCircle2 className="h-5 w-5" />} title="Factual accuracy review">
+                    <FactCheck editorial={d.editorial ?? {}} canVerify={canPublish} readOnly={readOnly} onChange={setEd} />
+                  </Section>
+                  <Section icon={<Copy className="h-5 w-5" />} title="Originality check">
+                    <OriginalityPanel
+                      editor={editor}
+                      readOnly={readOnly || !features.ai}
+                      externalAvailable={features.externalPlagiarism}
+                      report={originality}
+                      onReport={setOriginality}
+                      getInput={() => ({ id, title: d.title, html: editor?.getHTML() ?? htmlRef.current, metaTitle: d.seo?.title, metaDescription: metaDesc })}
+                      onRegenerate={(snippet) => {
+                        setRegen({ op: "originality", snippet, nonce: Date.now() });
+                        setTab("ai");
+                      }}
+                    />
                   </Section>
                 </>
               )}
@@ -1134,16 +1525,28 @@ export function ArticleEditor({
       </div>
 
       {/* ================= overlays ================= */}
-      {picking && (
-        <MediaPicker
-          onClose={() => setPicking(null)}
-          onSelect={(a) => {
-            if (picking === "og") setSeo({ ogImage: a.url });
-            else coverPicked(a.url, a);
-            setPicking(null);
-          }}
+      {writer && (
+        <AiWriter
+          seed={{ topic: d.title, primaryKeyword: d.seo?.focusKeyword ?? "", secondaryKeywords: d.seo?.secondaryKeywords ?? [], category: d.category }}
+          articleId={id}
+          startWith={writer}
+          hasContent={!!html.replace(/<[^>]+>/g, "").trim()}
+          onClose={() => setWriter(null)}
+          onApply={(dr, o, brief) => applyDraft(dr, o, { aiAssisted: true, brief })}
+          onSearchImages={(q) => setPicking({ target: d.cover ? "insert" : "cover", tab: "stock", q })}
         />
       )}
+      {importing && (
+        <ImportDialog
+          articleId={id}
+          keyword={d.seo?.focusKeyword ?? ""}
+          aiEnabled={features.ai}
+          hasContent={!!html.replace(/<[^>]+>/g, "").trim()}
+          onClose={() => setImporting(false)}
+          onApply={({ draft, options, optimised }) => applyDraft(draft, options, { aiAssisted: optimised })}
+        />
+      )}
+      {picking && <MediaPicker onClose={() => setPicking(null)} onSelect={onPicked} initialTab={picking.tab} initialQuery={picking.q} suggest={suggestImageKeywords} />}
       {coverLink !== null && (
         <Dialog title="Cover image from a link" onClose={() => setCoverLink(null)}>
           <form
@@ -1204,8 +1607,8 @@ export function ArticleEditor({
             <h1 className="mt-5 text-[clamp(30px,4.5vw,48px)] font-medium leading-[1.1] tracking-[-0.03em] text-white">{d.title || "Untitled article"}</h1>
             {d.excerpt && <p className="mt-5 text-lg text-[#a3b39f]">{d.excerpt}</p>}
             {d.cover && (
-              // eslint-disable-next-line @next/next/no-img-element
               <div className="mt-10 overflow-hidden rounded-3xl border border-white/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={d.cover} alt={d.coverMeta?.alt ?? ""} className="mx-auto block h-auto max-h-[600px] w-full object-contain" />
               </div>
             )}
@@ -1216,5 +1619,51 @@ export function ArticleEditor({
         </div>
       )}
     </div>
+  );
+}
+
+const STOP = new Set("a an and are as at be by for from how in is it of on or the to what when where which who why with your you this that guide".split(" "));
+const terms = (s: string) => new Set(s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
+
+/** Related live articles by shared keywords. Select text in the editor, then link it. */
+function InternalLinkIdeas({ siblings, id, text, html, editor, readOnly }: { siblings: SiblingMeta[]; id: string | null; text: string; html: string; editor: Editor | null; readOnly: boolean }) {
+  const mine = terms(text);
+  const linked = new Set([...html.matchAll(/href="\/blog\/([^"#?]+)"/g)].map((m) => m[1]));
+  const ideas = siblings
+    .filter((s) => s.live && s.id !== id)
+    .map((s) => {
+      const t = terms(`${s.title} ${s.keyword ?? ""}`);
+      let score = 0;
+      for (const w of t) if (mine.has(w)) score++;
+      return { s, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+  if (!ideas.length) return <p className="text-sm text-[#50565f]">No closely related articles yet. Set a primary keyword and tags to get suggestions, or use AI → Suggest internal links.</p>;
+  return (
+    <ul className="space-y-2 text-sm">
+      {ideas.map(({ s }) => (
+        <li key={s.id} className="flex items-start gap-2">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{s.title}</span>
+            <span className="text-xs text-[#8a9099]">/blog/{s.slug}{linked.has(s.slug) ? " · already linked" : ""}</span>
+          </span>
+          {!readOnly && !linked.has(s.slug) && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (!editor || editor.state.selection.empty) return alert("Select the words in the article you want to turn into the link first.");
+                editor.chain().focus().setLink({ href: `/blog/${s.slug}` }).run();
+              }}
+              className="shrink-0 text-xs font-medium text-[#0b6bde] hover:underline"
+            >
+              Link selection
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

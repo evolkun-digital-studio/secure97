@@ -3,10 +3,11 @@ import { PageHeader } from "@/components/admin/ui";
 import { can, requireUser } from "@/lib/server/admin-auth";
 import { listAllPosts } from "@/lib/server/blog-store";
 import { listMedia } from "@/lib/server/media-store";
+import { aiConfigured, getAiSettings } from "@/lib/server/ai/client";
 
 export default async function MediaPage() {
   const me = await requireUser("media.upload");
-  const [media, posts] = await Promise.all([listMedia(), listAllPosts()]);
+  const [media, posts, aiSettings] = await Promise.all([listMedia(), listAllPosts(), getAiSettings()]);
   // url -> titles of articles that use it (cover, social image or content image)
   const usage: Record<string, string[]> = {};
   for (const p of posts) {
@@ -16,8 +17,8 @@ export default async function MediaPage() {
   }
   return (
     <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-      <PageHeader title="Media library" sub={`${media.length} images · stored in MongoDB`} />
-      <MediaLibrary initial={media} usage={usage} canDelete={can(me, "media.manage")} />
+      <PageHeader title="Media library" sub={`${media.length} images · uploads are converted to WebP and stripped of EXIF data`} />
+      <MediaLibrary initial={media} usage={usage} canDelete={can(me, "media.manage")} aiEnabled={aiConfigured() && aiSettings.enabled} />
     </main>
   );
 }

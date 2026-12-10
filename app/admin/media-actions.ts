@@ -24,10 +24,10 @@ export async function searchMedia(q: string): Promise<MediaAsset[]> {
   return listMedia(q.slice(0, 100));
 }
 
-export async function saveMediaMeta(id: string, meta: { alt?: string; title?: string; caption?: string; description?: string; originalName?: string }) {
+export async function saveMediaMeta(id: string, meta: { alt?: string; title?: string; caption?: string; description?: string; decorative?: boolean; originalName?: string }) {
   const user = await assertUser("media.upload");
   const s = (v?: string, n = 500) => (v ?? "").trim().slice(0, n);
-  await updateMedia(id, { alt: s(meta.alt, 300), title: s(meta.title, 300), caption: s(meta.caption), description: s(meta.description, 2000) });
+  await updateMedia(id, { alt: meta.decorative ? "" : s(meta.alt, 300), title: s(meta.title, 300), caption: s(meta.caption), description: s(meta.description, 2000), decorative: !!meta.decorative });
   await logActivity(user, { action: "media.update", targetType: "media", targetId: id, targetTitle: meta.originalName });
 }
 

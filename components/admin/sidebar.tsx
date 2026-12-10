@@ -16,6 +16,7 @@ import {
   PenSquare,
   Search,
   Settings,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -38,7 +39,7 @@ export function AdminSidebar({ user, unread, reviewCount }: { user: SidebarUser;
   const nav: Group[] = [
     { label: "Dashboard", icon: LayoutDashboard, href: "/admin", exact: true },
     {
-      label: "Articles",
+      label: "Blogs & articles",
       icon: FileText,
       children: [
         { href: "/admin/articles", label: "All articles", exact: true },
@@ -46,8 +47,20 @@ export function AdminSidebar({ user, unread, reviewCount }: { user: SidebarUser;
         isEditor ? { href: "/admin/articles?status=review", label: "Review queue", count: reviewCount } : { href: "/admin/articles?mine=1", label: "My articles" },
       ],
     },
+    { label: "AI content writer", icon: Sparkles, href: "/admin/ai" },
     { label: "Media library", icon: ImageIcon, href: "/admin/media" },
-    ...(isEditor ? [{ label: "SEO workspace", icon: Search, children: [{ href: "/admin/seo/redirects", label: "Redirects" }] }] : []),
+    ...(isEditor
+      ? [
+          {
+            label: "SEO management",
+            icon: Search,
+            children: [
+              { href: "/admin/seo", label: "Overview", exact: true },
+              { href: "/admin/seo/redirects", label: "Redirects" },
+            ],
+          },
+        ]
+      : []),
     ...(isEditor ? [{ label: "Activity log", icon: Activity, href: "/admin/activity" }] : []),
     {
       label: "Settings",
@@ -55,6 +68,7 @@ export function AdminSidebar({ user, unread, reviewCount }: { user: SidebarUser;
       children: [
         { href: "/admin/settings/profile", label: "Profile & password" },
         { href: "/admin/settings/notifications", label: "Notifications", count: unread },
+        ...(user.role === "admin" ? [{ href: "/admin/settings/ai", label: "AI & integrations" }] : []),
       ],
     },
     ...(user.role === "admin" ? [{ label: "Team & permissions", icon: Users, href: "/admin/team" }] : []),

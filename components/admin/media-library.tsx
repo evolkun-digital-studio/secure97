@@ -1,13 +1,18 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { Copy, Trash2, Upload } from "lucide-react";
+import { Copy, Sparkles, Trash2, Upload } from "lucide-react";
+import { useImageMetadata } from "@/components/admin/ai/image-seo";
 import { removeMedia, saveMediaMeta, uploadMedia } from "@/app/admin/media-actions";
 import type { MediaAsset } from "@/lib/server/media-store";
 
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
-export function MediaLibrary({ initial, usage, canDelete }: { initial: MediaAsset[]; usage: Record<string, string[]>; canDelete: boolean }) {
+const BLANK_CONTEXT = { title: "", primaryKeyword: "", secondaryKeywords: [], excerpt: "", category: "", slug: "", html: "" };
+const blankContext = () => BLANK_CONTEXT;
+
+export function MediaLibrary({ initial, usage, canDelete, aiEnabled = false }: { initial: MediaAsset[]; usage: Record<string, string[]>; canDelete: boolean; aiEnabled?: boolean }) {
+  const ai = useImageMetadata(blankContext, null);
   const [items, setItems] = useState(initial);
   const [sel, setSel] = useState<MediaAsset | null>(null);
   const [q, setQ] = useState("");
@@ -18,7 +23,7 @@ export function MediaLibrary({ initial, usage, canDelete }: { initial: MediaAsse
 
   const shown = useMemo(() => {
     const n = q.toLowerCase();
-    return n ? items.filter((a) => `${a.originalName} ${a.alt} ${a.title} ${a.caption}`.toLowerCase().includes(n)) : items;
+    return n ? items.filter((a) => `${a.originalName} ${a.alt} ${a.title} ${a.caption} ${a.photographer ?? ""} ${a.provider ?? ""}`.toLowerCase().includes(n)) : items;
   }, [items, q]);
 
   const upload = (files: FileList | File[]) =>
@@ -89,7 +94,8 @@ export function MediaLibrary({ initial, usage, canDelete }: { initial: MediaAsse
                 <p className="text-[11px] text-subtle">
                   {a.width && a.height ? `${a.width}×${a.height} · ` : ""}
                   {kb(a.size)}
-                  {!a.alt && <span className="text-gold"> · no alt</span>}
+                  {!a.alt && !a.decorative && <span className="text-gold"> · no alt</span>}
+                  {a.provider && a.provider !== "upload" && <span> · {a.provider}</span>}
                   {usage[a.url] && <span className="text-lime"> · in use</span>}
                 </p>
               </div>
@@ -107,7 +113,41 @@ export function MediaLibrary({ initial, usage, canDelete }: { initial: MediaAsse
             <p className="break-all text-xs text-subtle">
               {sel.originalName} · {kb(sel.size)}
               {sel.width && ` · ${sel.width}×${sel.height}`}
+              {sel.originalSize && sel.originalSize > sel.size && ` · optimised from ${kb(sel.originalSize)} (−${Math.round((1 - sel.size / sel.originalSize) * 100)}%)`}
             </p>
+            {sel.photographer && (
+              <p className="text-xs">
+                Photo by{" "}
+                {sel.photographerUrl ? (
+                  <a href={sel.photographerUrl} target="_blank" rel="noreferrer" className="text-text underline">
+                    {sel.photographer}
+                  </a>
+                ) : (
+                  sel.photographer
+                )}{" "}
+                on{" "}
+                {sel.sourceUrl ? (
+                  <a href={sel.sourceUrl} target="_blank" rel="noreferrer" className="text-text underline">
+                    {sel.provider === "pexels" ? "Pexels" : "Unsplash"}
+                  </a>
+                ) : sel.provider}
+                . Keep this credit when you use the image.
+              </p>
+            )}
+            {aiEnabled && (
+              <button
+                type="button"
+                disabled={!!ai.busy}
+                onClick={async () => {
+                  const m = await ai.generate(sel.url, sel.caption ?? "");
+                  if (m) setSel((s) => s && { ...s, alt: m.decorative ? "" : m.alt, decorative: m.decorative, title: m.title, caption: s.caption || m.caption || "", description: m.description });
+                }}
+                className="admin-btn-ghost flex items-center gap-2"
+              >
+                <Sparkles className="h-4 w-4" /> {ai.busy ? "Looking at the image…" : "Generate metadata with AI"}
+              </button>
+            )}
+            {ai.error && <p className="text-xs text-[#b42318]">{ai.error}</p>}
             <div className="flex gap-2">
               <input readOnly value={sel.url} className="admin-input text-xs" onFocus={(e) => e.target.select()} />
               <button type="button" aria-label="Copy URL" onClick={() => navigator.clipboard.writeText(sel.url).then(() => setMsg("URL copied."))} className="admin-btn-ghost shrink-0">
@@ -117,9 +157,13 @@ export function MediaLibrary({ initial, usage, canDelete }: { initial: MediaAsse
             {(["alt", "title", "caption"] as const).map((k) => (
               <label key={k} className="block capitalize">
                 {k === "alt" ? "Alt text" : k}
-                <input value={sel[k] ?? ""} onChange={(e) => setSel({ ...sel, [k]: e.target.value })} className="admin-input mt-1.5" />
+                <input value={sel[k] ?? ""} disabled={k === "alt" && sel.decorative} onChange={(e) => setSel({ ...sel, [k]: e.target.value })} className="admin-input mt-1.5" />
               </label>
             ))}
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!sel.decorative} onChange={(e) => setSel({ ...sel, decorative: e.target.checked, alt: e.target.checked ? "" : sel.alt })} className="h-4 w-4" />
+              Decorative image (empty alt text)
+            </label>
             <label className="block">
               Description
               <textarea value={sel.description ?? ""} onChange={(e) => setSel({ ...sel, description: e.target.value })} rows={3} className="admin-input mt-1.5 resize-y" />

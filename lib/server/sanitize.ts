@@ -15,7 +15,8 @@ export function sanitizeArticleHtml(html: string): string {
     ],
     allowedAttributes: {
       a: ["href", "target", "rel"],
-      img: ["src", "alt", "title", "width", "height"],
+      img: ["src", "alt", "title", "width", "height", "loading", "data-decorative"],
+      figure: ["data-figure"],
       div: ["data-callout", "data-media-text", "data-side", "data-mt-body"],
       th: ["colspan", "rowspan", "colwidth"],
       td: ["colspan", "rowspan", "colwidth"],
@@ -40,6 +41,8 @@ export function sanitizeArticleHtml(html: string): string {
     allowedSchemesByTag: { img: ["https", "http"] },
     allowProtocolRelative: false,
     transformTags: {
+      // the article title is the page's only H1, so body H1s become H2s
+      h1: "h2",
       a: (tag, attribs) => {
         const external = /^https?:\/\//.test(attribs.href ?? "") && !isInternalLink(attribs.href ?? "");
         const out: Record<string, string> = { ...attribs };

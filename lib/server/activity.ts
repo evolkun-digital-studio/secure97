@@ -11,7 +11,7 @@ export type Activity = {
   actorId: string;
   actorName: string;
   action: string; // e.g. "article.publish"
-  targetType?: "article" | "media" | "redirect" | "user" | "session";
+  targetType?: "article" | "media" | "redirect" | "user" | "session" | "settings";
   targetId?: string;
   targetTitle?: string;
   detail?: string;
@@ -36,6 +36,10 @@ export const ACTION_LABELS: Record<string, string> = {
   "article.withdraw": "withdrew from review",
   "article.approve": "approved",
   "article.request_changes": "requested changes on",
+  "article.duplicate": "created a copy:",
+  "article.import": "imported a document into",
+  "ai.settings": "changed AI settings",
+  "media.stock": "added a stock image",
   "media.upload": "uploaded",
   "media.update": "edited details of",
   "media.delete": "deleted",

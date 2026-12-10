@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  experimental: {
+    // media uploads allow up to 8 MB per image (lib/server/media-store.ts)
+    serverActions: { bodySizeLimit: "9mb" },
+  },
   partialPrefetching: true,
   images: {
     // game art served by the live Secure 97 site

@@ -9,7 +9,7 @@ import { BlogCard } from "@/components/blog-card";
 import { Footer } from "@/components/footer";
 import { Navbar } from "@/components/navbar";
 import { PillButton } from "@/components/ui";
-import { DEFAULT_AUTHOR, formatDate, type Post } from "@/lib/blog";
+import { DEFAULT_AUTHOR, DISCLAIMER_TEXT, formatDate, type Post } from "@/lib/blog";
 import { getPublishedPost, getPublishedPosts, getRedirect } from "@/lib/server/blog-store";
 import { links, SITE_URL } from "@/lib/content";
 
@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       authors: [post.author || DEFAULT_AUTHOR],
       section: post.category,
       tags: post.tags,
-      images: [{ url: image, alt: post.coverMeta?.alt || title }],
+      images: [{ url: image, alt: post.coverMeta?.alt || title, ...(!s.ogImage && post.coverMeta?.width && post.coverMeta?.height && { width: post.coverMeta.width, height: post.coverMeta.height }) }],
     },
     twitter: {
       card: s.twitterCard ?? "summary_large_image",
@@ -83,10 +83,23 @@ function PostSkeleton() {
   );
 }
 
+const ORG_ID = `${SITE_URL}/#organization`;
+
+// Structured data mirrors what is visible on the page: headline, cover image, breadcrumbs and FAQs
+// all render below, so nothing is described that a reader can't see.
 function jsonLd(post: Post) {
   const url = `${SITE_URL}/blog/${post.slug}`;
   const e = post.enrichment ?? {};
+  const cm = post.coverMeta ?? {};
   const graph: Record<string, unknown>[] = [
+    {
+      "@type": "Organization",
+      "@id": ORG_ID,
+      name: "Secure 97",
+      url: `${SITE_URL}/`,
+      logo: { "@type": "ImageObject", url: `${SITE_URL}/brand/secure97-logo.webp` },
+      sameAs: [links.instagram, links.telegram].filter((u) => u.startsWith("https://")),
+    },
     {
       "@type": post.type === "news" ? "NewsArticle" : "BlogPosting",
       "@id": `${url}#article`,
@@ -94,12 +107,22 @@ function jsonLd(post: Post) {
       description: post.seo?.description || post.excerpt,
       datePublished: post.publishAt ?? post.date,
       dateModified: post.updatedAt ?? post.date,
-      image: { "@type": "ImageObject", url: abs(post.cover), caption: post.coverMeta?.caption || post.coverMeta?.alt },
+      image: {
+        "@type": "ImageObject",
+        url: abs(post.cover),
+        ...(cm.caption || cm.alt ? { caption: cm.caption || cm.alt } : {}),
+        ...(cm.width && cm.height ? { width: cm.width, height: cm.height } : {}),
+        ...(cm.photographer ? { creditText: `${cm.photographer}${cm.source && cm.source !== "upload" ? ` / ${cm.source[0].toUpperCase()}${cm.source.slice(1)}` : ""}` } : {}),
+      },
+      ...(post.wordCount ? { wordCount: post.wordCount } : {}),
+      inLanguage: "en",
+      isAccessibleForFree: true,
       author: { "@type": post.author && post.author !== DEFAULT_AUTHOR ? "Person" : "Organization", name: post.author || DEFAULT_AUTHOR },
       articleSection: post.category,
       keywords: [post.seo?.focusKeyword, ...(post.seo?.secondaryKeywords ?? []), ...(post.tags ?? [])].filter(Boolean).join(", ") || undefined,
       mainEntityOfPage: abs(canonicalOf(post)),
-      publisher: { "@type": "Organization", name: "Secure 97", logo: { "@type": "ImageObject", url: `${SITE_URL}/brand/secure97-logo.webp` } },
+      publisher: { "@id": ORG_ID },
+      ...(post.editorial?.references?.length ? { citation: post.editorial.references.map((r) => r.url) } : {}),
     },
   ];
   if (post.seo?.breadcrumbs !== false)
@@ -176,7 +199,7 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
           <div className="overflow-hidden rounded-3xl border border-line">
             <Image
               src={post.cover}
-              alt={post.coverMeta?.alt ?? ""}
+              alt={post.coverMeta?.decorative ? "" : (post.coverMeta?.alt ?? "")}
               title={post.coverMeta?.title}
               width={0}
               height={0}
@@ -187,7 +210,29 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
               className="mx-auto block max-h-[600px] object-contain"
             />
           </div>
-          {post.coverMeta?.caption && <figcaption className="mt-2 text-center text-sm text-subtle">{post.coverMeta.caption}</figcaption>}
+          {(post.coverMeta?.caption || post.coverMeta?.photographer) && (
+            <figcaption className="mt-2 text-center text-sm text-subtle">
+              {post.coverMeta?.caption}
+              {post.coverMeta?.photographer && post.coverMeta.source && post.coverMeta.source !== "upload" && (
+                <>
+                  {post.coverMeta.caption ? " · " : ""}Photo by{" "}
+                  {post.coverMeta.photographerUrl ? (
+                    <a href={post.coverMeta.photographerUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-lime">
+                      {post.coverMeta.photographer}
+                    </a>
+                  ) : (
+                    post.coverMeta.photographer
+                  )}{" "}
+                  on{" "}
+                  {post.coverMeta.sourceUrl ? (
+                    <a href={post.coverMeta.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-lime">
+                      {post.coverMeta.source === "pexels" ? "Pexels" : "Unsplash"}
+                    </a>
+                  ) : post.coverMeta.source === "pexels" ? "Pexels" : "Unsplash"}
+                </>
+              )}
+            </figcaption>
+          )}
         </figure>
 
         <div className="mx-auto max-w-3xl px-5 pb-8 pt-6 text-[17px] leading-[1.8] text-text/85 sm:px-8">
@@ -246,6 +291,30 @@ async function PostContent({ params }: { params: Promise<{ slug: string }> }) {
                 ))}
               </div>
             </section>
+          )}
+
+          {!!post.editorial?.references?.length && (
+            <section className="mt-12" aria-labelledby="sources-title">
+              <h2 id="sources-title" className="text-lg font-medium text-white">
+                Sources
+              </h2>
+              <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[15px] marker:text-subtle">
+                {post.editorial.references.map((r) => (
+                  <li key={r.url}>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="break-words text-lime underline underline-offset-4 hover:no-underline">
+                      {r.title || r.url}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {post.editorial?.disclaimer !== false && (
+            <p role="note" className="mt-10 rounded-2xl border border-line px-5 py-4 text-sm leading-relaxed text-subtle">
+              <span className="mr-2 inline-grid h-6 min-w-8 place-items-center rounded-full border border-line px-1.5 text-xs font-medium text-text">21+</span>
+              {DISCLAIMER_TEXT}
+            </p>
           )}
 
           {!!post.tags?.length && (

@@ -71,6 +71,28 @@ export async function removePost(id: string) {
   return prev;
 }
 
+const normMeta = (s?: string) => (s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Another live article (published or scheduled) with the same title, SEO title or meta description.
+ * Used to block publishing duplicate metadata.
+ */
+export async function findDuplicateMeta(
+  exceptId: string,
+  m: { title: string; metaTitle?: string; metaDescription?: string },
+): Promise<{ field: string; title: string; id: string } | null> {
+  const others = (await (await blogs()).find({ id: { $ne: exceptId }, status: { $nin: ["draft", "archived", "review"] } }, NO_ID).toArray()).filter((p) => p.id !== exceptId);
+  const title = normMeta(m.title);
+  const metaTitle = normMeta(m.metaTitle || m.title);
+  const desc = normMeta(m.metaDescription);
+  for (const p of others) {
+    if (title && normMeta(p.title) === title) return { field: "The title", title: p.title, id: postId(p) };
+    if (metaTitle && normMeta(p.seo?.title || p.title) === metaTitle) return { field: "The SEO title", title: p.title, id: postId(p) };
+    if (desc && normMeta(p.seo?.description) === desc) return { field: "The meta description", title: p.title, id: postId(p) };
+  }
+  return null;
+}
+
 // ---------- revisions ----------
 
 async function addRevision(post: Post, note: string) {

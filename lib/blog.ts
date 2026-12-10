@@ -35,7 +35,34 @@ export type PostEnrichment = {
   expertQuote?: { text: string; author: string; role?: string };
 };
 
-export type CoverMeta = { alt?: string; title?: string; caption?: string; description?: string };
+/** SEO metadata for the featured image (also used for Open Graph and structured data). */
+export type CoverMeta = {
+  alt?: string;
+  title?: string;
+  caption?: string;
+  description?: string;
+  decorative?: boolean; // purely decorative images get an empty alt attribute
+  filename?: string;
+  source?: string; // "upload", "pexels", "unsplash" or a URL
+  sourceUrl?: string;
+  photographer?: string;
+  photographerUrl?: string;
+  width?: number;
+  height?: number;
+};
+
+/** Editorial controls for AI-assisted and regulated content. */
+export type FactCheckState = "unchecked" | "needs_review" | "verified";
+export type PostEditorial = {
+  aiAssisted?: boolean; // any AI-generated text was inserted
+  factCheck?: FactCheckState;
+  factCheckedBy?: string;
+  factCheckedAt?: string;
+  reviewFlags?: { section: string; note: string }[]; // sections the AI flagged for manual review
+  disclaimer?: boolean; // show the 21+ / responsible gaming notice (default true)
+  references?: { title?: string; url: string }[];
+  wordCountOverride?: boolean; // an editor published outside the word range on purpose
+};
 
 export type Post = {
   id?: string; // stable id (survives slug changes); seed posts fall back to slug
@@ -58,6 +85,8 @@ export type Post = {
   status?: PostStatus; // missing = published
   seo?: PostSeo;
   enrichment?: PostEnrichment;
+  editorial?: PostEditorial;
+  wordCount?: number;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -65,6 +94,12 @@ export type Post = {
 export const CATEGORIES: string[] = ["Guides", "Live Casino", "Sports", "Bonuses"];
 export const STATUSES: PostStatus[] = ["draft", "review", "scheduled", "published", "archived"];
 export const DEFAULT_AUTHOR = "Secure 97 Team";
+
+/** Editorial word range for articles (body text, excluding FAQ and summary). */
+export const WORD_RANGE = { min: 800, max: 1000 } as const;
+export const WORDS_PER_MINUTE = 220;
+export const DISCLAIMER_TEXT =
+  "For readers aged 21 and over. This article is general information, not legal or financial advice. Gaming involves risk, outcomes are never guaranteed, and rules can change, so check official GCGRA guidance before acting. Please play responsibly.";
 
 export const postId = (p: Post) => p.id ?? p.slug;
 
@@ -99,7 +134,7 @@ export const decodeEntities = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbs
 
 /** Plain text of an HTML fragment (block tags become spaces). */
 export const htmlToText = (html: string) =>
-  decodeEntities(html.replace(/<(br|\/p|\/h\d|\/li|\/td|\/th|\/blockquote|\/div|\/pre)[^>]*>/gi, " ").replace(/<[^>]+>/g, ""))
+  decodeEntities(html.replace(/<(br|\/p|\/h\d|\/li|\/td|\/th|\/blockquote|\/div|\/pre|\/figcaption)[^>]*>/gi, " ").replace(/<[^>]+>/g, ""))
     .replace(/\s+/g, " ")
     .trim();
 
@@ -142,7 +177,14 @@ export function blocksToHtml(body: Block[]): string {
 /** The article's HTML, whichever format it was saved in. */
 export const postHtml = (p: Pick<Post, "content" | "body">) => p.content ?? blocksToHtml(p.body ?? []);
 export const postText = (p: Pick<Post, "content" | "body">) => (p.content ? htmlToText(p.content) : (p.body ?? []).map(blockText).join(" "));
-export const readingMinutesText = (text: string) => Math.max(1, Math.round(countWords(text) / 220));
+export const readingMinutesText = (text: string) => Math.max(1, Math.round(countWords(text) / WORDS_PER_MINUTE));
+
+/** Word count of the article body; captions don't count towards the editorial range. */
+export const bodyWordCount = (html: string) => countWords(htmlToText(html.replace(/<figcaption\b[\s\S]*?<\/figcaption>/gi, " ")));
+export const wordRangeStatus = (n: number): "short" | "ok" | "long" => (n < WORD_RANGE.min ? "short" : n > WORD_RANGE.max ? "long" : "ok");
+
+export const slugify = (s: string) =>
+  s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
 
 // Seed content: inserted into MongoDB the first time the posts collection is used.
 export const seedPosts: Post[] = [

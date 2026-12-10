@@ -2,11 +2,12 @@
 
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { htmlToText, readingMinutesText, STATUSES, type Post, type PostStatus } from "@/lib/blog";
+import { bodyWordCount, htmlToText, readingMinutesText, slugify, STATUSES, WORD_RANGE, type FactCheckState, type Post, type PostStatus } from "@/lib/blog";
 import { logActivity, notify } from "@/lib/server/activity";
 import { assertUser, can, canEditPost, NotAllowedError } from "@/lib/server/admin-auth";
 import {
   addRedirect,
+  findDuplicateMeta,
   getPostById,
   getRevision,
   newId,
@@ -21,8 +22,6 @@ import { sanitizeArticleHtml } from "@/lib/server/sanitize";
 import type { PublicUser } from "@/lib/server/users";
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const slugify = (s: string) =>
-  s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
 
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const opt = (v: unknown, max = 500) => str(v, max) || undefined;
@@ -35,13 +34,16 @@ const list = (v: unknown, max = 20, len = 200) =>
 export type Intent = "save" | "publish" | "schedule" | "unpublish" | "archive" | "submit" | "withdraw" | "approve" | "request_changes";
 const PUBLISHER_INTENTS: Intent[] = ["publish", "schedule", "unpublish", "archive", "approve", "request_changes"];
 
-export type ArticleInput = Omit<Post, "readMinutes" | "createdAt" | "updatedAt" | "id" | "body" | "authorId" | "review" | "status"> & {
+export type ArticleInput = Omit<Post, "readMinutes" | "createdAt" | "updatedAt" | "id" | "body" | "authorId" | "review" | "status" | "wordCount"> & {
   id: string | null;
   content: string;
 };
+/** Options for a single save: an editor may knowingly publish outside the word range. */
+export type SaveOptions = { allowWordCount?: boolean; autosave?: boolean };
 export type SaveResult = {
   error?: string;
-  field?: "title" | "slug" | "cover" | "schedule" | "content";
+  field?: "title" | "slug" | "cover" | "schedule" | "content" | "words" | "factcheck" | "duplicate";
+  words?: number;
   id?: string;
   slug?: string;
   status?: PostStatus;
@@ -61,7 +63,10 @@ const LOG_ACTION: Record<Intent, string> = {
   request_changes: "article.request_changes",
 };
 
-export async function saveArticle(input: ArticleInput, intent: Intent = "save", reviewNote = ""): Promise<SaveResult> {
+const FACT_STATES: FactCheckState[] = ["unchecked", "needs_review", "verified"];
+const isHttpUrl = (u: string) => /^https?:\/\/[^\s"'<>]+$/.test(u);
+
+export async function saveArticle(input: ArticleInput, intent: Intent = "save", reviewNote = "", opts: SaveOptions = {}): Promise<SaveResult> {
   let user: PublicUser;
   try {
     user = await assertUser("articles.create");
@@ -128,6 +133,42 @@ export async function saveArticle(input: ArticleInput, intent: Intent = "save", 
       field: "content",
     };
   }
+  const wordCount = bodyWordCount(content);
+
+  // ---- editorial controls ----
+  const ed = input.editorial ?? {};
+  const prevEd = existing?.editorial ?? {};
+  const isPublisher = can(user, "articles.publish");
+  let factCheck: FactCheckState = FACT_STATES.includes(ed.factCheck as FactCheckState) ? (ed.factCheck as FactCheckState) : (prevEd.factCheck ?? "unchecked");
+  // only editors can sign off facts; an author's "verified" is kept as "needs review"
+  if (factCheck === "verified" && prevEd.factCheck !== "verified" && !isPublisher) factCheck = "needs_review";
+  const aiAssisted = !!(ed.aiAssisted || prevEd.aiAssisted);
+  const references = Array.isArray(ed.references)
+    ? ed.references
+        .map((r) => ({ title: opt(r?.title, 200), url: str(r?.url, 1000) }))
+        .filter((r) => isHttpUrl(r.url))
+        .slice(0, 30)
+    : [];
+  const reviewFlags = Array.isArray(ed.reviewFlags)
+    ? ed.reviewFlags.map((f) => ({ section: str(f?.section, 200), note: str(f?.note, 1000) })).filter((f) => f.note).slice(0, 30)
+    : [];
+
+  const publishing = intent === "publish" || intent === "schedule" || intent === "approve";
+  const wordsOutOfRange = wordCount < WORD_RANGE.min || wordCount > WORD_RANGE.max;
+  const overrideWords = !!opts.allowWordCount && isPublisher;
+  if ((publishing || intent === "submit") && wordsOutOfRange && !overrideWords) {
+    return {
+      error: `Articles should be ${WORD_RANGE.min.toLocaleString("en")}–${WORD_RANGE.max.toLocaleString("en")} words. This one has ${wordCount.toLocaleString("en")}.`,
+      field: "words",
+      words: wordCount,
+    };
+  }
+  if (publishing && aiAssisted && factCheck !== "verified") {
+    return {
+      error: "This article contains AI-assisted text. An editor must review the facts and mark them as verified (Checks tab) before it goes live.",
+      field: "factcheck",
+    };
+  }
 
   const s = input.seo ?? {};
   const canonical = str(s.canonical, 1000);
@@ -144,6 +185,10 @@ export async function saveArticle(input: ArticleInput, intent: Intent = "save", 
 
   const id = input.id ?? newId();
   if (await slugTaken(slug, id)) return { error: `The link “${slug}” is already used by another article.`, field: "slug" };
+  if (publishing) {
+    const dup = await findDuplicateMeta(id, { title, metaTitle: opt(s.title, 200), metaDescription: opt(s.description, 400) });
+    if (dup) return { error: `${dup.field} is the same as on “${dup.title}”. Make it unique before publishing.`, field: "duplicate" };
+  }
 
   // ---- review state ----
   const now = new Date().toISOString();
@@ -167,12 +212,38 @@ export async function saveArticle(input: ArticleInput, intent: Intent = "save", 
     date,
     ...(publishAt && { publishAt }),
     cover,
-    coverMeta: { alt: opt(cm.alt, 300), title: opt(cm.title, 300), caption: opt(cm.caption, 500), description: opt(cm.description, 2000) },
+    coverMeta: {
+      alt: cm.decorative ? undefined : opt(cm.alt, 300),
+      title: opt(cm.title, 300),
+      caption: opt(cm.caption, 500),
+      description: opt(cm.description, 2000),
+      decorative: cm.decorative ? true : undefined,
+      filename: opt(cm.filename, 200),
+      source: opt(cm.source, 50),
+      sourceUrl: cm.sourceUrl && isHttpUrl(cm.sourceUrl) ? str(cm.sourceUrl, 1000) : undefined,
+      photographer: opt(cm.photographer, 200),
+      photographerUrl: cm.photographerUrl && isHttpUrl(cm.photographerUrl) ? str(cm.photographerUrl, 1000) : undefined,
+      width: Number.isFinite(cm.width) ? Math.round(Number(cm.width)) : undefined,
+      height: Number.isFinite(cm.height) ? Math.round(Number(cm.height)) : undefined,
+    },
     body: [],
     content,
     ...(review && { review }),
     status,
     readMinutes: readingMinutesText(text),
+    wordCount,
+    editorial: {
+      aiAssisted: aiAssisted || undefined,
+      factCheck,
+      ...(factCheck === "verified" &&
+        (prevEd.factCheck === "verified"
+          ? { factCheckedBy: prevEd.factCheckedBy, factCheckedAt: prevEd.factCheckedAt }
+          : { factCheckedBy: user.name, factCheckedAt: new Date().toISOString() })),
+      reviewFlags,
+      disclaimer: ed.disclaimer !== false,
+      references,
+      wordCountOverride: wordsOutOfRange && (publishing || intent === "submit") ? true : undefined,
+    },
     seo: {
       title: opt(s.title, 200),
       description: opt(s.description, 400),
@@ -197,7 +268,7 @@ export async function saveArticle(input: ArticleInput, intent: Intent = "save", 
   };
 
   const note = !existing
-    ? `Created by ${user.name}`
+    ? `Created by ${user.name}${opts.autosave ? " (autosave)" : ""}`
     : existing.status !== status
       ? `Before ${user.name}: ${prevStatus} → ${status}`
       : `Before edit by ${user.name}`;
@@ -213,6 +284,7 @@ export async function saveArticle(input: ArticleInput, intent: Intent = "save", 
     targetTitle: title,
     ...(intent === "request_changes" && review?.note && { detail: review.note }),
     ...(intent === "schedule" && publishAt && { detail: `for ${publishAt}` }),
+    ...(overrideWords && wordsOutOfRange && publishing && { detail: `published at ${wordCount} words (outside ${WORD_RANGE.min}–${WORD_RANGE.max})` }),
   });
   const href = `/admin/articles/${id}`;
   if (intent === "submit") await notify({ roles: ["editor", "admin"], except: user.id }, { kind: "review_request", text: `${user.name} submitted “${title}” for review.`, href });
@@ -262,6 +334,42 @@ export async function setArticleStatus(id: string, status: "draft" | "published"
     targetTitle: p.title,
   });
   updateTag(POSTS_TAG);
+}
+
+/** Copies an article into a new draft owned by the current user and opens it. */
+export async function duplicateArticle(id: string) {
+  const user = await assertUser("articles.create");
+  const src = await getPostById(id);
+  if (!src) redirect("/admin/articles");
+  if (!can(user, "articles.editAny") && src.authorId !== user.id) throw new NotAllowedError("You can only duplicate your own articles.");
+  const base = `${src.slug}-copy`.slice(0, 110);
+  let slug = base;
+  for (let n = 2; await slugTaken(slug); n++) slug = `${base}-${n}`;
+  const now = new Date().toISOString();
+  const copy: Post = {
+    ...src,
+    id: newId(),
+    slug,
+    title: `${src.title} (copy)`,
+    status: "draft",
+    authorId: user.id,
+    date: now.slice(0, 10),
+    createdAt: now,
+    updatedAt: now,
+    // a copy is a new page: its metadata must be made unique before it can be published
+    seo: { ...src.seo, canonical: undefined },
+    editorial: {
+      ...src.editorial,
+      factCheck: src.editorial?.aiAssisted ? "needs_review" : src.editorial?.factCheck,
+      factCheckedBy: undefined,
+      factCheckedAt: undefined,
+    },
+  };
+  delete copy.publishAt;
+  delete copy.review;
+  await writePost(JSON.parse(JSON.stringify(copy)) as Post, `Duplicated from “${src.title}” by ${user.name}`);
+  await logActivity(user, { action: "article.duplicate", targetType: "article", targetId: copy.id, targetTitle: copy.title, detail: `from /blog/${src.slug}` });
+  redirect(`/admin/articles/${copy.id}`);
 }
 
 export async function restoreRevision(revisionId: string): Promise<{ error?: string }> {
